@@ -840,6 +840,8 @@
       "url": "https://sumpy1.github.io/nepalciv/",
       "embed": true,
       "description": "Nepal on a 5 km hex grid, from the Terai to the High Himalaya, built from the 2021 census and other public data: 22 lenses, 19 airports, 17 hydropower plants and Nepal's eight peaks over 8,000 m.",
+      "author_twitter": "sumirannn",
+      "author_twitter_source": "https://github.com/earthciv/earthciv/issues/58#issuecomment-7236384535",
       "github_stars": 0,
       "github_stars_checked": "2026-11-28"
     },
