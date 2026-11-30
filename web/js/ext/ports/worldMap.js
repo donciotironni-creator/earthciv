@@ -81,8 +81,8 @@ function ringArea(ring) {
 const STATUS_RANK = { none: 0, repo: 1, external: 2, live: 3, merged: 4 };
 
 // Natural Earth abbreviates names to fit map labels; lists and cards show them in full. The shorter of the two labels
-// the map.
-const FULL_NAMES = {
+// the map. (Earth's cards read this table too: earth/scene.js.)
+export const FULL_NAMES = {
   AG: "Antigua and Barbuda", BA: "Bosnia and Herzegovina", CD: "Democratic Republic of the Congo",
   CF: "Central African Republic", CK: "Cook Islands", CYN: "Northern Cyprus", DO: "Dominican Republic",
   EH: "Western Sahara", FK: "Falkland Islands", FO: "Faroe Islands", GQ: "Equatorial Guinea",

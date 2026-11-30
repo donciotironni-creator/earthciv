@@ -86,7 +86,9 @@
       const doc = win.document, app = win.__app;
       const err = doc.querySelector("#loading.error");
       if (err) throw new Error(err.textContent);
-      if (app && app.extensions && !doc.getElementById("loading") && EAGER.every((n) => app.data[n] !== undefined)) return app;
+      // Earth (js/earth/) has no data files of an edition's kind: it is ready once its top row is in.
+      if (app && app.earth && app.extensions && !doc.getElementById("loading")) return app;
+      if (app && app.extensions && !doc.getElementById("loading") && EAGER.every((n) => app.data?.[n] !== undefined)) return app;
       if (win.performance.now() - t0 > timeoutMs) throw new Error("the app did not become ready");
       await sleep(win, 50);
     }
@@ -122,6 +124,7 @@
   /** The views to record for the edition open in `win`, chosen from its data so the list follows the data. */
   S.views = async function (win) {
     const app = await S.ready(win);
+    if (app.earth) return earthViews(app);
     const doc = win.document, d = app.data;
     const cities = d.cities || [], states = Array.isArray(d.states) ? d.states : [];
     const views = [];
@@ -188,6 +191,57 @@
     }
     return views;
   };
+
+  // Earth (?map=earth): every edition on one map. The views follow the scene the page built, so a new edition is
+  // recorded without editing this list: the opening view, each edition (framed, its largest city, that city's
+  // region), the place where two joined editions' cities are closest, a country without an edition near a chart and
+  // one far off, help, a search, the world view opened over it, and three views at phone size.
+  function earthViews(app) {
+    const scene = app.scene;
+    const views = [];
+    const add = (id, o = {}) => views.push({ id, hash: "", viewport: "desktop", steps: [], ...o });
+    add("home");
+    for (const ed of scene.editions) {
+      add(`nation-${ed.id}`, { hash: `#nation=${encodeURIComponent(ed.id)}`, note: ed.name });
+      const city = ed.cities[0];
+      if (!city) continue;
+      add(`city-${ed.id}`, { hash: `#city=${encodeURIComponent(city.ref)}`, note: city.name });
+      const region = city.chart.w.raw.states[city.chart.w.raw.owner[city.cell]];
+      if (region) add(`region-${ed.id}`, { hash: `#state=${encodeURIComponent(`${ed.id}.${region.abbr}`)}`, note: region.name });
+    }
+    const place = (c) => [c.chart.x + c.chart.w.grid.cx(c.cell), c.chart.y + c.chart.w.grid.cy(c.cell)];
+    for (const chart of scene.charts) {
+      let best = null;
+      for (const a of chart.editions) {
+        for (const b of chart.editions) {
+          if (a.id >= b.id) continue;
+          for (const ca of a.cities.slice(0, 40)) {
+            for (const cb of b.cities.slice(0, 40)) {
+              const [ax, ay] = place(ca), [bx, by] = place(cb);
+              const d = Math.hypot(ax - bx, ay - by);
+              if (!best || d < best.d) best = { d, x: (ax + bx) / 2, y: (ay + by) / 2, note: `${ca.name} and ${cb.name}` };
+            }
+          }
+        }
+      }
+      if (best) add(`border-${chart.id}`, { hash: `#at=${Math.round(best.x)},${Math.round(best.y)},4`, note: best.note });
+    }
+    const isEdition = (iso) => scene.editionById.has(String(iso).toLowerCase());
+    // The near land with the longest outline: a country large enough to see.
+    const near = scene.charts.flatMap((c) => c.near).filter((p) => !isEdition(p.id)).sort((a, b) => b.pts.length - a.pts.length)[0];
+    if (near) add("land-near", { hash: `#land=${encodeURIComponent(near.id)}`, note: scene.countries[near.id] });
+    const far = scene.far.country.find((iso) => !isEdition(iso) && iso !== near?.id);
+    if (far) add("land-far", { hash: `#land=${encodeURIComponent(far)}`, note: scene.countries[far] });
+    add("help", { steps: [{ do: "help" }] });
+    const first = scene.editions[0]?.cities[0];
+    if (first) add("search", { steps: [{ do: "search", q: first.name.slice(0, 3) }] });
+    add("world", { steps: [{ do: "click", sel: "#btn-ports" }] });
+    for (const id of ["home", `city-${scene.editions[0]?.id}`, `nation-${scene.editions.at(-1)?.id}`]) {
+      const base = views.find((v) => v.id === id);
+      if (base) views.push({ ...base, id: `phone-${id}`, viewport: "phone" });
+    }
+    return views;
+  }
 
   /** Performs a view's steps on a freshly loaded page whose URL already carries the view's hash. */
   S.apply = async function (win, view) {

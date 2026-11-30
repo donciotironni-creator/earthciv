@@ -16,8 +16,23 @@ export const WORLD_HOME = html?.dataset?.home === "world";
 // makers and World Rankings.
 export const WORLD_HASH_KEYS = ["ports", "country", "makers", "rankings"];
 
+// Earth, the map that joins every edition (js/earth/, docs/EARTH.md), lives at ?map=earth. It is no edition: it has
+// no manifest and no folder of its own figures, only the editions' hexes on one plane.
+export const EARTH = Object.freeze({ id: "earth", name: "Earth", emblem: "🌐" });
+/** True when this page load opens on Earth. */
+export const OPENS_ON_EARTH = typeof location !== "undefined" && new URLSearchParams(location.search).get("map") === EARTH.id;
+
+/** Earth's address. `hash` (without the #) names what it opens on: an edition (`nation=ca`), a city or a region. */
+export function earthUrl(hash = "") {
+  const target = new URL(location.href);
+  target.searchParams.delete("country");
+  target.searchParams.set("map", EARTH.id);
+  target.hash = hash;
+  return target.href;
+}
+
 function decide() {
-  if (!WORLD_HOME || typeof location === "undefined") return { world: false, pick: null };
+  if (!WORLD_HOME || OPENS_ON_EARTH || typeof location === "undefined") return { world: false, pick: null };
   const requested = new URLSearchParams(location.search).get("country");
   if (requested && EDITIONS.some((edition) => edition.id === requested)) return { world: false, pick: null };
   const keys = [...new URLSearchParams(location.hash.replace(/^#/, "")).keys()];
@@ -35,6 +50,7 @@ export const REQUESTED_PICK = decision.pick;
 /** The address of a built-in edition: ?country=<id>. Without WORLD_HOME the default edition needs no parameter. */
 export function editionUrl(id, defaultId = null) {
   const target = new URL(location.href);
+  target.searchParams.delete("map"); // from Earth (?map=earth) an edition is a page of its own again
   if (!WORLD_HOME && id === defaultId) target.searchParams.delete("country");
   else target.searchParams.set("country", id);
   target.hash = "";
@@ -59,9 +75,10 @@ export function pinEditionInUrl(id) {
 
 /**
  * Give search engines this view's own address: the site's address (index.html's og:url) for the world map, plus
- * ?country=<id> for an edition, as in editionUrl(). One HTML file serves every view, so it has no canonical link of
- * its own: a fixed one would call each edition a copy of the world map, and search engines may ignore a canonical
- * link that a script changes. Packaging lists the same addresses in sitemap.xml (pipeline/sitemap.py).
+ * ?country=<id> for an edition, as in editionUrl(), or ?map=earth for Earth (`editionId` "earth"). One HTML file
+ * serves every view, so it has no canonical link of its own: a fixed one would call each edition a copy of the
+ * world map, and search engines may ignore a canonical link that a script changes. Packaging lists the same
+ * addresses in sitemap.xml (pipeline/sitemap.py).
  */
 export function declareCanonical(editionId = null, defaultId = null) {
   if (!html) return;
@@ -73,7 +90,8 @@ export function declareCanonical(editionId = null, defaultId = null) {
   }
   url.search = "";
   url.hash = "";
-  if (editionId && (WORLD_HOME || editionId !== defaultId)) url.searchParams.set("country", editionId);
+  if (editionId === EARTH.id) url.searchParams.set("map", EARTH.id);
+  else if (editionId && (WORLD_HOME || editionId !== defaultId)) url.searchParams.set("country", editionId);
   let link = document.head.querySelector('link[rel="canonical"]');
   if (!link) {
     link = document.createElement("link");

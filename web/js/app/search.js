@@ -11,7 +11,8 @@ defaults({
 });
 
 /**
- * opts: {cities, states (list of {name, abbr, population?}), onPick({kind:'city'|'state', city?, index?})}
+ * opts: {cities, states (list of {name, abbr, population?, sub?}), onPick({kind:'city'|'state', city?, index?})}.
+ * A state's `sub` is the line under its name, in place of the edition's word for a region (Earth says whose it is).
  */
 export function initSearch(opts) {
   const input = document.getElementById("search-input");
@@ -33,7 +34,7 @@ export function initSearch(opts) {
   (opts.states || []).forEach((s, index) => {
     if (!s) return;
     entries.push({ kind: "state", index, name: s.name, n: norm(s.name), full: norm(s.abbr), abbr: (s.abbr || "").toLowerCase(),
-      pop: s.population || 0, sub: TERMS.region.one, label: s.name });
+      pop: s.population || 0, sub: s.sub || TERMS.region.one, label: s.name });
   });
 
   let results = [];

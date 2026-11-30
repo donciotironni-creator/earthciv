@@ -3,9 +3,10 @@
 //
 //   * On a page with <html data-home="world"> the bare address opens straight onto it (app/home.js, ./home.js).
 //     Inside an edition, the "World" button beside the map menu opens it over the map (app mode "ports").
-//   * The map menu (ui/mapPicker.js) lists the world map, the EarthCiv editions and every community map that opens
-//     inside EarthCiv. It is the same menu in an edition's top bar and in the bar above an open community map, so
-//     any map is one pick away from any other.
+//   * The map menu (ui/mapPicker.js) lists the world map, Earth (every edition on one map, js/earth/), the EarthCiv
+//     editions and every community map that opens inside EarthCiv. It is the same menu in an edition's top bar, in
+//     Earth's and in the bar above an open community map, so any map is one pick away from any other.
+//   * Earth's page is like an edition's here: World opens this view over it, and a community map opens above it.
 //   * Click or tap any country, pick it in the list beside the map, or find it with the search box (/): its card
 //     has one big button that opens its best map (an EarthCiv edition, else the best rated of its community maps:
 //     ./makers.js rankCountryPorts), its Demographics (where it stands on World Rankings' measures) and every other
@@ -36,10 +37,10 @@
 
 import { esc } from "../../app/escape.js";
 import { icon } from "../../ui/icon.js";
-import { drawsFlags, editionIcon, fitMenu, flagEmoji, mapIcon, menuLabel } from "../../ui/mapPicker.js";
+import { EARTH_LABEL, EARTH_VALUE, drawsFlags, editionIcon, fitMenu, flagEmoji, mapIcon, menuLabel } from "../../ui/mapPicker.js";
 import { preventIosInputZoom } from "../../ui/mobile.js";
 import { DEFAULT_EDITION, EDITIONS } from "../../app/edition-index.js";
-import { editionUrl } from "../../app/home.js";
+import { EARTH, earthUrl, editionUrl } from "../../app/home.js";
 // The map script and the stylesheet are versioned (as ./home.js versions this file) so that a browser holding copies
 // from before this rewrite fetches new ones; see ./home.js.
 import { createWorldMap, portKind } from "./worldMap.js";
@@ -54,7 +55,7 @@ import { emblem } from "../advisors/core/emblems.js";
 
 const MODE = "ports";
 const DATA_URL = new URL("../../../data/", import.meta.url);
-const CSS_HREF = new URL("../../../css/ports.css?v=20261128c", import.meta.url).href;
+const CSS_HREF = new URL("../../../css/ports.css?v=20261130a", import.meta.url).href;
 const CUSTOM_KEY = "earthciv.customPorts.v1";
 const MINE_KEY = "earthciv.myCountry.v1"; // the country a visitor picked as theirs in World Rankings ("none": none)
 const CATALOG_PORT_COUNT = 86; // maps in ports.json, shown on the World button before it loads (tests/test_ports.py)
@@ -296,10 +297,14 @@ export function install(app) {
   let editionKind = null;
   let editionRating = null;
   let editionActs = null; // the row's far end: the edition's rating, then its Share button (a star button on a phone)
-  const EDITION_ID = home ? null : picker?.value || DEFAULT_EDITION;
-  const editionUnder = EDITIONS.find((e) => e.id === EDITION_ID);
+  // Earth's page (js/earth/main.js) has every edition on it and none underneath: `earth` is its name, its emblem and
+  // the tag its top row shows where an edition's says "EarthCiv edition".
+  const earth = !home && app.earth ? app.earth : null;
+  const EDITION_ID = home || earth ? null : picker?.value || DEFAULT_EDITION;
+  const editionUnder = earth || EDITIONS.find((e) => e.id === EDITION_ID);
   const editionName = editionUnder?.name || "the map";
   const editionEmblem = editionUnder?.emblem || "★";
+  const UNDER = earth ? EARTH_VALUE : EDITION_ID; // the map menu's entry for the map underneath
 
   // The World button, beside the map menu in an edition's top bar and above an open community map. Its badge says how
   // many maps the world view lists (the catalog's own count once it has loaded).
@@ -315,15 +320,16 @@ export function install(app) {
   }
 
   // --- the map menu ------------------------------------------------------------------------------------------------
-  // One list for both of its places (an edition's top bar, the bar above an open community map): the world map, the
-  // editions, the community maps that open inside EarthCiv, and the links saved in this browser. An edition is listed
-  // exactly as main.js lists it, so the menu's width does not change when the community maps arrive.
+  // One list for all of its places (an edition's top bar, Earth's, the bar above an open community map): the world
+  // map, Earth, the editions, the community maps that open inside EarthCiv, and the links saved in this browser. An
+  // edition is listed exactly as main.js lists it, so the menu's width does not change when the community maps arrive.
   function menuHtml() {
     const all = allPorts();
     const option = (value, label) => `<option value="${esc(value)}">${esc(label)}</option>`;
     const group = (label, options) => (options.length ? `<optgroup label="${esc(label)}">${options.join("")}</optgroup>` : "");
     const mapOption = (p) => option(p.id, menuLabel(iconOf(p), p.name));
     return option(WORLD_VALUE, "🌍 World map")
+      + (EDITIONS.length > 1 ? option(EARTH_VALUE, EARTH_LABEL) : "")
       + group("EarthCiv editions", EDITIONS.map((e) => option(e.id, menuLabel(editionIcon(e), e.name))))
       + group("Community maps", all.filter((p) => p.status === "live" && p.embed && p.url).map(mapOption))
       + group("Your links", all.filter((p) => p.status === "custom" && p.url).map(mapOption));
@@ -341,9 +347,9 @@ export function install(app) {
     if (select.value !== (current || "")) select.value = current || "";
   }
 
-  // Both menus name the map on screen: the edition underneath, and the community map open above it.
+  // Both menus name the map on screen: the edition (or Earth) underneath, and the community map open above it.
   function syncMenus() {
-    fillMenu(picker, EDITION_ID);
+    fillMenu(picker, UNDER);
     if (ui.activePortId) fillMenu(overlay?.querySelector("#ports-vswitch"), ui.activePortId);
   }
 
@@ -355,6 +361,12 @@ export function install(app) {
     if (value === WORLD_VALUE) {
       if (ui.activePortId) closeViewer();
       else app.setMode(MODE, { id: null });
+      return;
+    }
+    if (value === EARTH_VALUE) {
+      // Earth: back to it where it is the page underneath, a page of its own from anywhere else.
+      if (earth) app.setMode(null);
+      else location.assign(earthUrl());
       return;
     }
     const port = portById(value);
@@ -404,7 +416,7 @@ export function install(app) {
       editionMaker.addEventListener("error", removeBrokenMakerPicture, true);
       editionKind = document.createElement("span");
       editionKind.className = `pc-badge ports-vkind ${KIND.merged.cls}`;
-      editionKind.textContent = KIND.merged.label;
+      editionKind.textContent = earth?.kind || KIND.merged.label;
       editionKind.hidden = true;
       // At the row's far end, the edition's rating, as the bar above a community map has that map's: the average,
       // and five stars to give a rating with, then its Share button. A phone's row has no room for the stars: there
@@ -435,7 +447,7 @@ export function install(app) {
       picker.addEventListener("change", (e) => {
         if (EDITIONS.some((ed) => ed.id === picker.value)) return; // another edition is a page load: main.js opens it
         e.stopImmediatePropagation();
-        onMenuPick(picker, EDITION_ID);
+        onMenuPick(picker, UNDER);
       }, true);
       loadPorts().catch((err) => console.error("could not load ports.json", err));
       if (editionRating) {
@@ -1864,6 +1876,16 @@ export function install(app) {
         <span class="mk-map-go ${KIND.merged.cls}" aria-hidden="true">${PLAY_SVG}</span>
       </a>`;
     };
+    // Earth, the editions on one map: a row like theirs, first. (Over Earth's own page it goes back to it.)
+    const earthTile = (n) => {
+      const title = earth ? "Back to Earth" : `Play Earth: all ${n} editions on one map`;
+      const text = `<span class="wv-tile-emblem" aria-hidden="true">${esc(EARTH.emblem)}</span>
+        <span class="wv-tile-text"><b>${esc(EARTH.name)}</b><small>${earth ? `<span class="wv-tile-here">you came from here</span>` : `all ${n} on one map: cross the borders`}</small></span>
+        <span class="mk-map-go ${KIND.merged.cls}" aria-hidden="true">${PLAY_SVG}</span>`;
+      return earth
+        ? `<button type="button" class="wv-tile wv-tile-earth" data-act="close" title="${esc(title)}" aria-label="${esc(title)}">${text}</button>`
+        : `<a class="wv-tile wv-tile-earth" href="${esc(new URL(earthUrl()).search)}" title="${esc(title)}" aria-label="${esc(title)}">${text}</a>`;
+    };
     const row = (r) => {
       const n = r.list.length;
       const meta = r.kind === "merged" ? "Play" : r.kind === "repo" && n === 1 ? "Source code" : n ? plural(n, "map") : "";
@@ -1880,7 +1902,7 @@ export function install(app) {
           ${nMapped} mapped so far: pick one on the map, or start here.</p>
       </div>
       ${editions.length ? `<section class="wv-tiles" aria-labelledby="wv-tiles-lbl">
-        <h3 class="wv-tiles-lbl" id="wv-tiles-lbl">EarthCiv editions</h3>${editions.map(tile).join("")}</section>` : ""}
+        <h3 class="wv-tiles-lbl" id="wv-tiles-lbl">EarthCiv editions</h3>${editions.length > 1 ? earthTile(editions.length) : ""}${editions.map(tile).join("")}</section>` : ""}
       ${makersStripHtml(rankedMakers())}
       <button type="button" class="wv-rankings" data-act="rankings">
         <span class="wv-rankings-medal" aria-hidden="true">${emblem(RANKINGS_ADVISOR, 40)}</span>

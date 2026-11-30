@@ -1,9 +1,10 @@
 """robots.txt and sitemap.xml for the deployed site.
 
-One index.html serves every page: the world map at the site's address and each edition at ?country=<id>
-(web/js/app/home.js). The sitemap lists those addresses. They are built from index.html's og:url, the site's public
-address, and from data/editions.json, so a new edition is listed without editing this file. The /share/ pages and
-the maps' own /map/<id>/ pages stay out: they exist for link previews and send visitors on to the map.
+One index.html serves every page: the world map at the site's address, Earth (every edition on one map) at
+?map=earth and each edition at ?country=<id> (web/js/app/home.js). The sitemap lists those addresses. They are built
+from index.html's og:url, the site's public address, and from data/editions.json, so a new edition is listed without
+editing this file. The /share/ pages and the maps' own /map/<id>/ pages stay out: they exist for link previews and
+send visitors on to the map.
 """
 
 from __future__ import annotations
@@ -30,10 +31,12 @@ def site_address(index_html: str) -> str:
 
 
 def page_urls(web: Path) -> list[str]:
-    """The world map's address, then each edition's (?country=<id>) in the order of editions.json."""
+    """The world map's address, Earth's where it has been built (web/data/earth/, pipeline/earth.py), then each
+    edition's (?country=<id>) in the order of editions.json."""
     site = site_address((web / "index.html").read_text(encoding="utf-8"))
     editions = json.loads((web / "data" / "editions.json").read_text(encoding="utf-8"))["editions"]
-    return [site, *(f"{site}?{urlencode({'country': edition['id']})}" for edition in editions)]
+    earth = [f"{site}?{urlencode({'map': 'earth'})}"] if (web / "data" / "earth" / "earth.json").exists() else []
+    return [site, *earth, *(f"{site}?{urlencode({'country': edition['id']})}" for edition in editions)]
 
 
 def build_crawler_files(web: Path, out: Path) -> int:
