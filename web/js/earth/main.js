@@ -217,6 +217,12 @@ export async function openEarth() {
     url.schedule();
   }
 
+  function showAllEditions() {
+    hint.hidden = true;
+    select(null);
+    flyToBox(allBox, { pad: 56 });
+  }
+
   // --- the card ----------------------------------------------------------------------------------------------------
   const cardEl = document.createElement("aside");
   cardEl.id = "earth-card";
@@ -425,13 +431,9 @@ export async function openEarth() {
   row.addEventListener("click", (e) => {
     const b = e.target.closest("button");
     if (!b) return;
+    if (!b.dataset.nation) return showAllEditions();
     hint.hidden = true;
-    if (b.dataset.nation) select({ kind: "nation", edition: scene.editionById.get(b.dataset.nation) }, { fly: true });
-    else {
-      select(null);
-      home({ fly: true });
-      url.schedule();
-    }
+    select({ kind: "nation", edition: scene.editionById.get(b.dataset.nation) }, { fly: true });
   });
   const setBtn = (id, html) => {
     const b = document.getElementById(id);
@@ -718,7 +720,7 @@ export async function openEarth() {
       updatePan();
     } else if (k === "+" || k === "=") { cam.zoomBy(cam.w / 2, cam.h / 2, 1.5); moved(); requestDraw(); }
     else if (k === "-" || k === "_") { cam.zoomBy(cam.w / 2, cam.h / 2, 1 / 1.5); moved(); requestDraw(); }
-    else if (k === "0" || k === "Home") { select(null); home({ fly: true }); url.schedule(); }
+    else if (k === "0" || k === "Home") showAllEditions();
   });
   window.addEventListener("keyup", (e) => {
     const k = e.key.length === 1 ? e.key.toLowerCase() : e.key;
@@ -737,7 +739,7 @@ export async function openEarth() {
     ui: { toast, addTopButton: () => null },
     requestDraw,
     isMobile,
-    home: () => { select(null); home({ fly: true }); url.schedule(); },
+    home: showAllEditions,
     // for the console and the browser harness (web/dev/snap.js)
     scene, cam, state, select, help, perf: renderer.perf,
     pick: (mx, my) => pick(mx, my),
