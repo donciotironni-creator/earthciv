@@ -330,7 +330,7 @@ export function install(app) {
     const mapOption = (p) => option(p.id, menuLabel(iconOf(p), p.name));
     return option(WORLD_VALUE, "🌍 World map")
       + (EDITIONS.length > 1 ? option(EARTH_VALUE, EARTH_LABEL) : "")
-      + group("EarthCiv editions", EDITIONS.map((e) => option(e.id, menuLabel(editionIcon(e), e.name))))
+      + group(earth ? "Countries on Earth" : "EarthCiv editions", EDITIONS.map((e) => option(e.id, menuLabel(editionIcon(e), e.name))))
       + group("Community maps", all.filter((p) => p.status === "live" && p.embed && p.url).map(mapOption))
       + group("Your links", all.filter((p) => p.status === "custom" && p.url).map(mapOption));
   }
@@ -445,7 +445,7 @@ export function install(app) {
       // The edition's menu gets the world map now and the community maps as soon as their list is here.
       syncMenus();
       picker.addEventListener("change", (e) => {
-        if (EDITIONS.some((ed) => ed.id === picker.value)) return; // another edition is a page load: main.js opens it
+        if (earth ? earth.hasCountry(picker.value) : EDITIONS.some((ed) => ed.id === picker.value)) return;
         e.stopImmediatePropagation();
         onMenuPick(picker, UNDER);
       }, true);
@@ -812,17 +812,17 @@ export function install(app) {
 
   // --- what a click does -----------------------------------------------------------------------------------------
   function openEdition(id) {
+    if (earth?.openCountry(id)) return;
     if (!home && id === EDITION_ID) app.setMode(null);
     else location.assign(editionUrl(id, DEFAULT_EDITION));
   }
 
-  // Every control here that opens an edition is a link to its address, so that search engines follow it and a visitor
-  // can open it in a new tab. The href is editionUrl() relative to this page: only the query differs (?country=us),
-  // or, for the default edition without WORLD_HOME, the page's own path. data-play names the edition: a plain click on
-  // the link to the edition underneath goes back to it without a reload, as openEdition() does (onOverlayClick).
+  // Atlas links keep the selected country on Earth when the atlas was opened over Earth. A modified click can
+  // still open that place in a new tab. The root atlas links to standalone editions.
   const editionLink = (id) => {
-    const url = new URL(editionUrl(id, DEFAULT_EDITION));
-    return `href="${esc(url.search || url.pathname)}" data-play="${esc(id)}"`;
+    const earthHasCountry = earth?.hasCountry(id);
+    const url = new URL(earthHasCountry ? earthUrl(`nation=${encodeURIComponent(id)}`) : editionUrl(id, DEFAULT_EDITION));
+    return `href="${esc((url.search || url.pathname) + url.hash)}" data-play="${esc(id)}"`;
   };
 
   // A click that follows a link in this tab: not one that asks for a new tab or window (Ctrl, Cmd, Shift) or a
@@ -1124,9 +1124,7 @@ export function install(app) {
     if (!el || !overlay.contains(el)) return;
     const d = el.dataset;
     if (el.tagName === "A") {
-      // Links open themselves (and a link on a card does not also open the card), except a plain click on the link to
-      // the edition underneath: that goes back to it, without a reload.
-      if (d.play && !home && d.play === EDITION_ID && followsHere(e)) {
+      if (d.play && (d.play === EDITION_ID || earth?.hasCountry(d.play)) && followsHere(e)) {
         e.preventDefault();
         openEdition(d.play);
       }

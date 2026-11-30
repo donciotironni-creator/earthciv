@@ -18,7 +18,7 @@ and more, with every number traced to its source. It is a visualizer, not a game
   ([docs/MALAYSIA.md](docs/MALAYSIA.md)).
 - **[Earth](https://earthciv.org/?map=earth) joins the editions on one map:** every edition's hexes where the
   country is in the world, the United States and Canada meeting along their border, so you can scroll from one
-  country into the next as on a strategy game's world map. A city or a region opens in its own edition
+  country into the next as on a strategy game's world map. Explore each country, region and city on Earth
   ([docs/EARTH.md](docs/EARTH.md)).
 - **Every map names the person who made it,** with their picture: on its card, on the button that opens it and
   above the map while it is open. [Map makers](https://earthciv.org/#makers=all) lists everyone who made one.

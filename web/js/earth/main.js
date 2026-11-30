@@ -2,16 +2,14 @@
 //
 // An edition's page (main.js) draws one country and everything known about it. This page draws all of them where they
 // are in the world, joined along their borders, with the same terrain, rivers, borders, region names and city banners,
-// and leaves each country's figures to its own edition: a city, a region or a country picked here opens a card with a
-// link into that edition, at that place. So nothing here compares one edition's numbers with another's (they come
-// from different years and offices).
+// and opens the selected city, region or country on the shared map. Its card reads local figures from that edition.
 //
 // The page's own parts: scene.js (the data), fog.js (how far the hexes show around an edition's land), render.js
 // (drawing), minimap.js. The top row is the same as on every other map: ext/ports adds the map menu's entries and
 // the World button, and opens the world view and the community maps above this page as it does above an edition.
 import { createEmitter, createHashState, createModes } from "../app/api.js";
 import { DATA_URL, EDITIONS } from "../app/edition-index.js";
-import { EARTH, declareCanonical, editionUrl } from "../app/home.js";
+import { EARTH, declareCanonical } from "../app/home.js";
 import { initSearch } from "../app/search.js";
 import { Camera } from "../camera.js";
 import { esc, int, popShort } from "../format.js";
@@ -19,12 +17,13 @@ import { icon } from "../ui/icon.js";
 import { EARTH_LABEL, EARTH_VALUE, editionIcon, fitMenu, flagEmoji, drawsFlags, menuLabel } from "../ui/mapPicker.js";
 import { initMobile } from "../ui/mobile.js";
 import { hideTooltip, showHtmlTooltip } from "../ui/tooltip.js";
+import { placeFacts } from "./details.js";
 import { createEarthMinimap } from "./minimap.js";
 import { NAME_UNTIL_PX, createPainter, createRenderer } from "./render.js";
 import { citiesOfRegion, loadScene, pickAt, refOf, regionBox, regionOf } from "./scene.js";
 
 const TITLE = "EarthCiv — Earth: every edition on one map";
-const DESCRIPTION = "Every EarthCiv edition on one hex map: scroll from one country into the next, across their real borders, and open any city or region in its own edition.";
+const DESCRIPTION = "Every EarthCiv edition on one hex map. Cross borders and explore cities and regions without leaving the map.";
 const TOPBAR_H = 40;
 const CARD_W = 344; // the card's width and margin (css/earth.css)
 const DOUBLE_MS = 260;
@@ -58,7 +57,7 @@ function homeLongitude() {
 
 export async function openEarth() {
   document.body.classList.add("earth");
-  loadCss("../../css/earth.css?v=20261130a");
+  loadCss("../../css/earth.css?v=20261130b");
   document.title = TITLE;
   document.querySelector('meta[name="description"]')?.setAttribute("content", DESCRIPTION);
   declareCanonical(EARTH.id);
@@ -67,11 +66,9 @@ export async function openEarth() {
   const picker = document.getElementById("country-picker");
   picker.replaceChildren(new Option(EARTH_LABEL, EARTH_VALUE), ...EDITIONS.map((e) => new Option(menuLabel(editionIcon(e), e.name), e.id)));
   picker.value = EARTH_VALUE;
+  picker.disabled = true;
   fitMenu(picker);
   document.fonts?.ready?.then(() => fitMenu(picker));
-  picker.addEventListener("change", () => {
-    if (EDITIONS.some((e) => e.id === picker.value)) location.assign(editionUrl(picker.value));
-  });
 
   const scene = await loadScene(DATA_URL);
   const canvas = document.getElementById("map");
@@ -252,17 +249,28 @@ export async function openEarth() {
     const k = n - extra;
     return `${int(k)} ${String(k === 1 ? term?.one || one : term?.many || many).toLowerCase()}${extra ? ` and ${term.extra}` : ""}`;
   };
-  /** The address of an edition, opened on a city, a region or its home view. */
-  const editionAt = (ed, hash = "") => `${editionUrl(ed.id)}${hash ? `#${hash}` : ""}`;
   const openBtn = (href, label) => `<a class="ec-open" href="${esc(href)}">${esc(label)}<span aria-hidden="true">›</span></a>`;
+  const nationLink = (ed) => `<button type="button" class="ec-link" data-nation="${esc(ed.id)}">${esc(ed.name)}</button>`;
+  const regionLink = (ed, abbr, name) => `<button type="button" class="ec-link" data-region="${esc(refOf(ed.id, abbr))}">${esc(name)}</button>`;
+  const fact = (label, value) => `<div><dt>${esc(label)}</dt><dd>${esc(value)}</dd></div>`;
+  const factsPanel = `<details class="ec-details ec-stats">
+    <summary>Local statistics</summary><div role="status"></div></details>`;
   const cityRow = (c) => `<button type="button" class="ec-row" data-city="${esc(c.ref)}">
     <span class="ec-row-name">${c.capital ? `<span class="ec-star" title="National capital" aria-label="National capital">★</span>` : ""}${esc(c.name)}</span>
     <span class="ec-row-pop">${popShort(c.population)}</span></button>`;
   const cityList = (cities, title) => (cities.length ? `<div class="ec-sub">${esc(title)}</div><div class="ec-rows">${cities.map(cityRow).join("")}</div>` : "");
+  function regionList(ed) {
+    const [first, count] = ed.regions;
+    const regions = ed.chart.w.raw.states.slice(first, first + count).sort((a, b) => a.name.localeCompare(b.name));
+    const rows = regions.map((region) =>
+      `<button type="button" class="ec-row" data-region="${esc(refOf(ed.id, region.abbr))}"><span class="ec-row-name">${esc(region.name)}</span></button>`);
+    return `<details class="ec-details"><summary>${esc(ed.terms?.region?.many || "Regions")}</summary>
+      <div class="ec-rows">${rows.join("")}</div></details>`;
+  }
   const head = (kicker, title, sub = "") => `
     <button type="button" class="icon-btn ec-close" data-close aria-label="Close">${icon("close", "✕", { size: 12 })}</button>
     <div class="ec-kicker">${kicker}</div>
-    <h2 class="ec-title">${title}</h2>
+    <h2 class="ec-title" tabindex="-1">${title}</h2>
     ${sub ? `<div class="ec-line">${sub}</div>` : ""}`;
 
   function cardHtml(sel) {
@@ -271,31 +279,34 @@ export async function openEarth() {
       const owner = c.chart.w.raw.owner[c.cell];
       const regions = (c.states?.length ? c.states : [c.chart.w.raw.states[owner]?.abbr]).filter(Boolean);
       const where = owner >= 0 ? regionName(c.chart, owner) : "";
-      return `${head(`<span class="ec-emblem" aria-hidden="true">${esc(emblemOf(ed))}</span>${esc(ed.name)}`,
+      const regionLinks = regions.map((abbr) => {
+        const region = regionOf(scene, ed.id, abbr);
+        return region ? regionLink(ed, abbr, regionName(region.chart, region.index)) : esc(abbr);
+      });
+      return `${head(`<span class="ec-emblem" aria-hidden="true">${esc(emblemOf(ed))}</span>${nationLink(ed)}`,
         `${c.capital ? `<span class="ec-star" title="National capital" aria-label="National capital">★</span>` : ""}${esc(c.name)}`,
         esc(c.full && c.full !== c.name ? c.full : where))}
         <dl class="ec-facts">
           <div><dt>Population</dt><dd>${int(c.population)}${yearOf(ed)}</dd></div>
-          ${where ? `<div><dt>${esc(regionTerm(ed))}</dt><dd>${regions.length > 1 ? esc(regions.join(", ")) : `<button type="button" class="ec-link" data-region="${esc(refOf(ed.id, c.chart.w.raw.states[owner].abbr))}">${esc(where)}</button>`}</dd></div>` : ""}
+          ${regionLinks.length ? `<div><dt>${esc(regions.length > 1 ? ed.terms?.region?.many || "Regions" : regionTerm(ed))}</dt><dd>${regionLinks.join(", ")}</dd></div>` : ""}
           ${c.capital ? `<div><dt>Capital</dt><dd>of ${esc(ed.the || ed.name)}</dd></div>` : ""}
         </dl>
-        ${openBtn(editionAt(ed, `city=${encodeURIComponent(c.id)}`), `Open it in the ${ed.name} edition`)}
-        <p class="ec-note">Its economy, people, districts and neighbourhood hexes are in the edition.</p>`;
+        ${factsPanel}`;
     }
     if (sel.kind === "region") {
       const ed = sel.chart.stateEdition[sel.index];
       const st = sel.chart.w.raw.states[sel.index];
       const cities = citiesOfRegion(sel.chart, sel.index);
-      return `${head(`<span class="ec-emblem" aria-hidden="true">${esc(emblemOf(ed))}</span>${esc(ed.name)}`, esc(st.name),
+      return `${head(`<span class="ec-emblem" aria-hidden="true">${esc(emblemOf(ed))}</span>${nationLink(ed)}`, esc(st.name),
         `${esc(regionTerm(ed))} of ${esc(ed.the || ed.name)}`)}
-        ${openBtn(editionAt(ed, `state=${encodeURIComponent(st.abbr)}`), `Open it in the ${ed.name} edition`)}
+        ${factsPanel}
         ${cityList(cities.slice(0, 6), cities.length > 6 ? `Largest of its ${cities.length} cities on the map${ed.year ? `, ${ed.year}` : ""}` : `Its cities on the map${ed.year ? `, ${ed.year}` : ""}`)}`;
     }
     if (sel.kind === "nation") {
       const ed = sel.edition;
       return `${head("EarthCiv edition", `<span class="ec-emblem" aria-hidden="true">${esc(emblemOf(ed))}</span>${esc(ed.name)}`,
         `${esc(count(ed.regions[1], ed.terms?.region, "region", "regions"))} · ${esc(count(ed.cities.length, null, "city", "cities"))} on the map`)}
-        ${openBtn(editionAt(ed), `Open the ${ed.name} edition`)}
+        ${factsPanel}${regionList(ed)}
         ${cityList(ed.cities.slice(0, 6), `Largest cities${ed.year ? `, ${ed.year}` : ""}`)}`;
     }
     // Land outside the hexes. It may still be an edition's own country: the parts its map leaves out (the U.S.
@@ -304,7 +315,7 @@ export async function openEarth() {
     if (own) {
       return `${head(`<span class="ec-emblem" aria-hidden="true">${esc(emblemOf(own))}</span>${esc(own.name)}`, esc(sel.name),
         `This part of ${esc(own.the || own.name)} is beyond the edition's map, so it has no hexes here.`)}
-        ${openBtn(editionAt(own), `Open the ${own.name} edition`)}`;
+        <button type="button" class="ec-open" data-nation="${esc(own.id)}">Explore ${esc(own.name)} on Earth<span aria-hidden="true">›</span></button>`;
     }
     const flag = /^[A-Z]{2}$/.test(sel.id) && drawsFlags() ? flagEmoji(sel.id) : "";
     return `${head("No EarthCiv edition yet", `${flag ? `<span class="ec-emblem" aria-hidden="true">${flag}</span>` : ""}${esc(sel.name)}`,
@@ -318,17 +329,39 @@ export async function openEarth() {
     cardEl.hidden = !sel;
     document.body.classList.toggle("earth-card-open", !!sel);
     cardEl.innerHTML = sel ? cardHtml(sel) : "";
+    const details = cardEl.querySelector(".ec-stats");
+    if (!details) return;
+    const status = details.querySelector("[role=status]");
+    details.addEventListener("toggle", async () => {
+      if (!details.open || details.dataset.loaded || status.getAttribute("aria-busy") === "true") return;
+      const ed = sel.city?.edition || sel.edition || sel.chart.stateEdition[sel.index];
+      const key = sel.kind === "city" ? String(sel.city.id)
+        : sel.kind === "region" ? sel.chart.w.raw.states[sel.index].abbr : null;
+      status.setAttribute("aria-busy", "true");
+      status.textContent = "Loading statistics…";
+      try {
+        const rows = await placeFacts(ed, sel.kind, key);
+        status.innerHTML = rows.length ? `<dl class="ec-facts">${rows.map(([label, value]) => fact(label, value)).join("")}</dl>`
+          : "No additional statistics are available for this place.";
+        details.dataset.loaded = "true";
+      } catch {
+        status.textContent = "Statistics are unavailable. Reopen to try again.";
+      } finally {
+        status.removeAttribute("aria-busy");
+      }
+    });
   }
   cardEl.addEventListener("click", (e) => {
-    const t = e.target.closest("[data-close], [data-city], [data-region]");
+    const t = e.target.closest("[data-close], [data-city], [data-region], [data-nation]");
     if (!t) return;
-    if (t.dataset.city) return select({ kind: "city", city: scene.cityByRef.get(t.dataset.city) }, { fly: true });
-    if (t.dataset.region) {
+    if (t.dataset.city) select({ kind: "city", city: scene.cityByRef.get(t.dataset.city) }, { fly: true });
+    else if (t.dataset.nation) openCountry(t.dataset.nation);
+    else if (t.dataset.region) {
       const [ed, abbr] = t.dataset.region.split(".");
       const r = regionOf(scene, ed, abbr);
-      return r ? select({ kind: "region", chart: r.chart, index: r.index }, { fly: true }) : undefined;
-    }
-    select(null);
+      if (r) select({ kind: "region", chart: r.chart, index: r.index }, { fly: true });
+    } else select(null);
+    if (e.detail === 0) cardEl.querySelector(".ec-title")?.focus({ preventScroll: true });
   });
 
   // --- selection -----------------------------------------------------------------------------------------------------
@@ -421,6 +454,19 @@ export async function openEarth() {
   });
 
   // --- top bar -----------------------------------------------------------------------------------------------------
+  function openCountry(id) {
+    const edition = scene.editionById.get(id);
+    if (!edition) return false;
+    hint.hidden = true;
+    if (modes.mode) modes.setMode(null);
+    select({ kind: "nation", edition }, { fly: true });
+    return true;
+  }
+  picker.addEventListener("change", () => {
+    if (openCountry(picker.value)) picker.value = EARTH_VALUE;
+  });
+  picker.disabled = false;
+
   // The second row: one button per edition (flies to it and opens its card), then the whole map. On a phone the row
   // scrolls sideways, as an edition's figures do.
   const row = document.getElementById("yields");
@@ -431,9 +477,8 @@ export async function openEarth() {
   row.addEventListener("click", (e) => {
     const b = e.target.closest("button");
     if (!b) return;
-    if (!b.dataset.nation) return showAllEditions();
-    hint.hidden = true;
-    select({ kind: "nation", edition: scene.editionById.get(b.dataset.nation) }, { fly: true });
+    if (b.dataset.nation) openCountry(b.dataset.nation);
+    else showAllEditions();
   });
   const setBtn = (id, html) => {
     const b = document.getElementById(id);
@@ -732,7 +777,7 @@ export async function openEarth() {
 
   // --- the app object ext/ports and ui/mobile.js run against -------------------------------------------------------
   Object.assign(app, {
-    earth: { ...EARTH, kind: `${scene.editions.length} editions joined` }, // the map under the world view: not an edition
+    earth: { ...EARTH, kind: `${scene.editions.length} editions joined`, openCountry, hasCountry: (id) => scene.editionById.has(id) },
     on: events.on, off: events.off, emit: events.emit,
     registerMode: modes.registerMode, setMode: modes.setMode, hasMode: modes.hasMode,
     hash: { register: url.register, update: url.schedule, soon: url.soon, flush: url.flush, value: url.value },
@@ -819,9 +864,8 @@ function initEarthHelp() {
       <section><h3>${title}</h3>${list.map(([keys, what]) => `
         <div class="help-row"><span class="keys">${keys.map((k) => `<kbd>${k}</kbd>`).join("")}</span><span>${what}</span></div>`).join("")}
       </section>`).join("")}</div>
-    <p class="help-foot">Earth joins the EarthCiv editions on one map: each country's own hexes, placed where the country is.
-      Their figures stay in the editions, which come from different years and offices; a city or a region opens there.
-      The link in the address bar always reopens this exact view.</p>`;
+    <p class="help-foot">Pick a country, region or city to explore it on Earth. Open Local statistics for figures
+      from the selected place's edition. The link in the address bar reopens the selected place.</p>`;
   let restore = null;
   const close = () => {
     if (modal.hidden) return;
