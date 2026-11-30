@@ -65,6 +65,14 @@
     "citizens"
   ],
   "text": "text.json",
+  "projection": {
+    "kind": "laea",
+    "ellipsoid": "WGS84",
+    "lat_0": 4,
+    "lon_0": 109.5,
+    "west_km": -1209.5176283159284,
+    "north_km": 496.4562496422856
+  },
   "view": {
     "banner_floor_scale": 0.1,
     "emblem_color": "#cc0001"

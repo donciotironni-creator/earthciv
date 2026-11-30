@@ -1,6 +1,7 @@
 """What search engines get (pipeline/sitemap.py, declareCanonical in web/js/app/home.js).
 
-* Packaging writes robots.txt, which names the sitemap, and sitemap.xml, which lists the world map and every edition.
+* Packaging writes robots.txt, which names the sitemap, and sitemap.xml, which lists the world map, Earth (every
+  edition on one map) and every edition.
 * index.html has no canonical link of its own. One file serves every view, so the page declares each view's address.
 * Each edition has its own title, and its description if it has one, different from the world map's.
 """
@@ -25,16 +26,16 @@ def index_html() -> str:
 
 
 class CrawlerFilesTest(unittest.TestCase):
-    def test_sitemap_lists_the_world_map_and_every_edition(self):
+    def test_sitemap_lists_the_world_map_earth_and_every_edition(self):
         site = site_address(index_html())
         editions = json.loads((WEB / "data" / "editions.json").read_text(encoding="utf-8"))["editions"]
         with tempfile.TemporaryDirectory() as tmp:
             out = Path(tmp)
-            self.assertEqual(build_crawler_files(WEB, out), 1 + len(editions))
+            self.assertEqual(build_crawler_files(WEB, out), 2 + len(editions))
             root = ET.parse(out / "sitemap.xml").getroot()
             robots = (out / "robots.txt").read_text(encoding="utf-8")
         locs = [loc.text for loc in root.findall("s:url/s:loc", NS)]
-        self.assertEqual(locs, [site, *(f"{site}?country={e['id']}" for e in editions)])
+        self.assertEqual(locs, [site, f"{site}?map=earth", *(f"{site}?country={e['id']}" for e in editions)])
         self.assertEqual(locs, page_urls(WEB))
         self.assertIn(f"\nSitemap: {site}sitemap.xml\n", robots)
         self.assertRegex(robots, r"(?m)^User-agent: \*\nAllow: /$")
@@ -54,8 +55,12 @@ class PageHeadTest(unittest.TestCase):
     def test_the_page_declares_each_views_canonical_address(self):
         # A fixed canonical link in the one file would tell search engines that every edition is a copy of the world map.
         self.assertNotRegex(index_html(), r"<link[^>]*canonical", "declareCanonical() gives each view its own")
-        for name in ("boot.js", "main.js"):
+        for name in ("boot.js", "main.js", "earth/main.js"):
             self.assertIn("declareCanonical(", (WEB / "js" / name).read_text(encoding="utf-8"), name)
+        # Earth's is the address the sitemap lists for it.
+        home = (WEB / "js" / "app" / "home.js").read_text(encoding="utf-8")
+        self.assertIn('if (editionId === EARTH.id) url.searchParams.set("map", EARTH.id);', home)
+        self.assertIn('export const EARTH = Object.freeze({ id: "earth", name: "Earth", emblem: "🌐" });', home)
 
     def test_each_edition_has_its_own_title_and_description(self):
         page = index_html()

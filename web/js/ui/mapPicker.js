@@ -1,6 +1,11 @@
 // The map menu: the <select> at the top left that names the map on screen and lists every other one. An edition's top
-// bar (main.js) and the bar above a community map (ext/ports) show the same menu, with the same entries in the same
-// order. main.js fills it with the editions; ext/ports adds the world map and the community maps.
+// bar (main.js), Earth's (earth/main.js) and the bar above a community map (ext/ports) show the same menu, with the
+// same entries in the same order. main.js fills it with the editions; ext/ports adds the world map, Earth and the
+// community maps.
+
+/** The menu's entry for Earth, the map of every edition together (earth/main.js): no map has this id. */
+export const EARTH_VALUE = "__earth__";
+export const EARTH_LABEL = "🌐 Earth: all editions";
 
 /** 🇩🇪 from "DE" (regional indicator letters; some systems show the two letters instead of a flag). */
 export function flagEmoji(iso) {

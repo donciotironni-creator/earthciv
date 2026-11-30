@@ -25,6 +25,7 @@ SNAP_JS = ROOT / "web" / "dev" / "snap.js"
 VIEWPORTS = {"desktop": {"width": 1280, "height": 800}, "phone": {"width": 390, "height": 844}}
 NET_QUIET_S = 0.5  # no request in flight for this long
 VIEW_TIMEOUT_S = 90
+EARTH = "earth"
 
 
 class _QuietHandler(http.server.SimpleHTTPRequestHandler):
@@ -127,7 +128,8 @@ async def record(site: Path, editions: list[str], out: Path, workers: int = 3, o
             browser = await pw.chromium.launch()
             meta["browser"] = f"Chromium {browser.version}"
             for ed in editions:
-                url = f"http://127.0.0.1:{port}/index.html?country={ed}"
+                # "earth" is Earth, the map of every edition together (web/js/earth/), at ?map=earth.
+                url = f"http://127.0.0.1:{port}/index.html?{'map=earth' if ed == EARTH else f'country={ed}'}"
                 lister_ctx = await new_context(browser, "desktop")
                 lister = await lister_ctx.new_page()
                 await lister.goto(url, wait_until="load")

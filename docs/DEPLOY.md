@@ -3,7 +3,8 @@
 The site is static. Packaging writes `dist/usaciv/` with the site, generated social preview pages and images,
 `robots.txt` and `sitemap.xml`, and `usaciv-source.zip`, a copy of the project linked from the in-app help. Preview
 pages expose their city or lens in the URL path so social crawlers can read the card from the original HTML. The
-sitemap lists the world map and each edition (`?country=<id>`), on the address in `web/index.html`'s `og:url`.
+sitemap lists the world map, Earth (`?map=earth`) and each edition (`?country=<id>`), on the address in
+`web/index.html`'s `og:url`.
 Packaging gives the JavaScript directory a name derived from its contents. The app and share pages use that
 directory so the browser loads all modules from the same build after a deploy.
 
@@ -24,7 +25,11 @@ serves. The script is not in `dist/usaciv/`, and a copy of this project deployed
 ```sh
 uv run python -m unittest discover -s tests          # the rules in the builders
 uv run python -m pipeline check                       # the U.S. data against docs/DATA_CONTRACTS.md
+uv run python -m pipeline.earth --check               # web/data/earth/ is built from the editions as they are
 ```
+
+If an edition's map, cities or manifest changed since Earth was last built, the last line says so (and so does
+`tests/test_earth.py`): run `uv run python -m pipeline.earth` and commit `web/data/earth/` ([EARTH.md](EARTH.md)).
 
 If the Canadian data should change, rebuild it first. The build uses the pinned `build` dependency group and the input
 cache in `data/raw/canada` (archived with checksums outside git):
@@ -55,6 +60,9 @@ folder it is run in; from anywhere else the site would upload without its Functi
 - Beside the world map, under "EarthCiv editions", every edition has the same row, with its maker's picture and
   X handle. A row opens its edition.
 - An old link without `?country=`, such as https://earthciv.org/#city=35620, still opens the United States.
+- https://earthciv.org/?map=earth opens Earth: every edition on one map, the United States and Canada joined along
+  their border. Dragging north from Detroit crosses into Ontario without a seam; a city's card opens it in its
+  edition; World and the map menu work as on an edition, and each edition's map menu lists "Earth: all editions".
 - **Share → Copy link** on a city or a lens creates a `/share/` URL. Its HTML has the matching title and preview
   image, and opening it in a browser restores the map view.
 - A map's own page, such as https://earthciv.org/map/deciv/, has its title and preview image
@@ -65,10 +73,11 @@ folder it is run in; from anywhere else the site would upload without its Functi
 - https://earthciv.org/data/ratings.json answers `"open": true` once the ratings are set up, and a map's card on the
   world map shows its stars. With `"open": false` its `"reason"` says what is missing: `"static"` (no database is
   bound, or the Function was not uploaded), `"no_secret"` or `"closed"` ([RATINGS.md](RATINGS.md)).
-- https://earthciv.org/robots.txt names the sitemap, https://earthciv.org/sitemap.xml lists the world map and every
-  edition, and an unknown address such as https://earthciv.org/no-such-page answers 404.
+- https://earthciv.org/robots.txt names the sitemap, https://earthciv.org/sitemap.xml lists the world map, Earth and
+  every edition, and an unknown address such as https://earthciv.org/no-such-page answers 404.
 - In the browser, each view's `link[rel=canonical]` is its own address: `https://earthciv.org/` on the world map,
-  `https://earthciv.org/?country=ca` on Canada. The page sets it; the HTML file has none.
+  `https://earthciv.org/?map=earth` on Earth, `https://earthciv.org/?country=ca` on Canada. The page sets it; the
+  HTML file has none.
 - While Web Analytics is switched on, the page loads Cloudflare's script:
   `curl -s https://earthciv.org/ | grep -c cloudflareinsights` prints `1`. It prints `0` when the deployment was
   made before the switch, or the switch is off.

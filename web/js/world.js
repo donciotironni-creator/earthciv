@@ -62,6 +62,9 @@ export function prepareWorld(world, cities, extras = {}) {
   const bands = new Map(); // stateIdx -> [x0,y0,x1,y1, ix0,iy0,ix1,iy1, ...]
   const stateLines = [], nationLines = [], coastLines = [];
   const INSET = 0.16;
+  // A world that holds more than one country (Earth's charts, pipeline/earth.py) names each region's: the line
+  // between regions of two countries is a national border.
+  const nationOf = world.states.map((s) => s.nation ?? null);
   for (let i = 0; i < n; i++) {
     const o = owner[i];
     if (o < 0) continue;
@@ -75,7 +78,7 @@ export function prepareWorld(world, cities, extras = {}) {
       const seg = [cx + ax, cy + ay, cx + bx, cy + by];
       if (!bands.has(o)) bands.set(o, []);
       bands.get(o).push(...seg, cx + ax * (1 - INSET), cy + ay * (1 - INSET), cx + bx * (1 - INSET), cy + by * (1 - INSET));
-      if (oj >= 0) { if (j > i) stateLines.push(...seg); }
+      if (oj >= 0) { if (j > i) (nationOf[oj] === nationOf[o] ? stateLines : nationLines).push(...seg); }
       else if (oj === FOREIGN) nationLines.push(...seg);
       else coastLines.push(...seg);
     }

@@ -75,6 +75,7 @@ maker's picture and account. Nothing in this index dresses one edition's row dif
 | `label_years` | no | `true` when the edition's figures come from different years, so every figure is shown with its year. |
 | `off_map` | no | Regions with data but no hexes (the U.S.: Alaska and Hawaii), listed in reports with a note. |
 | `view` | no | Display hints for the map; see below. |
+| `projection` | no | How the map's km relate to longitude and latitude; see [below](#projection). An edition without it is left off [Earth](EARTH.md), the map that joins every edition. |
 | `sources.roles` | no | Which entry of `sources.json` stands for each kind of figure (`areas`, `population`, `growth`, `gdp`, `metro_gdp`, `land`, `cover`, `power`, `unemployment`, `citizens`), so a panel can cite the right source without knowing the country. |
 
 `nation` forms, with the U.S. and Canadian values:
@@ -108,6 +109,32 @@ maker's picture and account. Nothing in this index dresses one edition's row dif
 | `resource_groups` | How the Energy advisor groups resource types (`id`, `label`, `types`). |
 | `trade_arcs_one_side` | Draw every trade route bending the same way. |
 | `emblem_color` | The emblem's colour on share images. |
+
+## projection
+
+Every edition's map is in map km from its top-left corner, y down, in a projection of the edition's choosing.
+`projection` says which, so that a place on one edition's map can be found on another's
+([Earth](EARTH.md) joins the editions this way):
+
+```json
+"projection": {"kind": "lcc", "ellipsoid": "GRS80", "lat_1": 49, "lat_2": 77, "lat_0": 49, "lon_0": -95,
+               "west_km": -2741.285034289795, "north_km": 4232.77916253811}
+```
+
+| `kind` | Projection | Its own fields |
+| --- | --- | --- |
+| `albers` | Albers equal-area conic on a sphere of radius 6,371.0088 km (the U.S. edition) | `lat_1`, `lat_2`, `lat_0`, `lon_0` |
+| `lcc` | Lambert conformal conic with two standard parallels (Canada: EPSG:3978) | `lat_1`, `lat_2`, `lat_0`, `lon_0`, `ellipsoid` |
+| `laea` | Lambert azimuthal equal-area (Malaysia) | `lat_0`, `lon_0`, `ellipsoid` |
+
+`ellipsoid` is `GRS80` or `WGS84`. `west_km` and `north_km` place the map: the projection's easting of the map's
+left edge and its northing of the map's top edge, in km, so that `x = easting − west_km` and
+`y = north_km − northing`. A build knows both: they are the corner it measures its hexes from, the western and
+northern bounds of the country less and plus the map's margin (`pipeline/canada.py`, `MapProjection`).
+
+`pipeline/core/projections.py` has the projections. `tests/test_projections.py` checks that, through the declared
+projection, an edition's hexes lie on its country in the world's outlines, and that no map 60 km to either side
+fits better. A new kind of projection needs its class there and its `kind` in `projection()`.
 
 ## text.json
 
@@ -162,3 +189,6 @@ uv run --group harness python -m harness record --edition <id>
    ([Add your map](../README.md#add-your-map) explains the fields). The world map takes the edition's pin from it,
    and the maker its row names: `author`, with the picture of `author_github` and the X handle in `author_twitter`.
    Without an entry the edition is still listed, with no pin and no maker.
+6. Put the edition on [Earth](EARTH.md), the map that joins every edition: declare its `projection` in the manifest
+   and run `uv run python -m pipeline.earth`. Run that again whenever the edition's `world.json`, `cities.json`,
+   `nation.json` or manifest changes; `tests/test_earth.py` fails until it has been.
