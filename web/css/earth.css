@@ -45,6 +45,11 @@ body.earth-card-open .earth-hint, body.ports-open .earth-hint { display: none; }
 .ec-year { color: var(--ink-dim); font-weight: normal; font-size: 12px; }
 .ec-link { padding: 0; border: 0; background: none; cursor: pointer; font: inherit; color: var(--gold-bright); text-decoration: underline dotted; text-underline-offset: 3px; }
 .ec-link:hover { text-decoration-style: solid; }
+.ec-kicker .ec-link { text-transform: inherit; letter-spacing: inherit; }
+.ec-details { margin-top: 12px; border-top: 1px solid rgba(201, 164, 92, .24); padding-top: 8px; }
+.ec-details summary { cursor: pointer; color: var(--gold-bright); font-family: var(--serif); }
+.ec-details .ec-facts { margin-top: 6px; }
+.ec-details [role="status"] { padding-top: 4px; }
 .ec-open {
   display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 40px; margin-top: 13px; padding: 5px 12px;
   border-radius: 5px; border: 1px solid var(--gold-bright); text-decoration: none; text-align: center; cursor: pointer;
@@ -53,6 +58,7 @@ body.earth-card-open .earth-hint, body.ports-open .earth-hint { display: none; }
 }
 .ec-open:hover { background: linear-gradient(180deg, #7d6630, #4b3b1a); }
 .ec-open span { font-size: 19px; line-height: 1; }
+button.ec-open { width: 100%; }
 .ec-note { margin: 9px 0 0; font-size: 11.5px; line-height: 1.45; color: var(--ink-dim); }
 .ec-sub { margin: 15px 0 3px; font: 600 9.5px/1.4 var(--sans); letter-spacing: .14em; text-transform: uppercase; color: var(--gold); }
 .ec-rows { display: grid; }

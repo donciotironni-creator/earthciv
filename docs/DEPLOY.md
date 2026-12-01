@@ -61,8 +61,8 @@ folder it is run in; from anywhere else the site would upload without its Functi
   X handle. A row opens its edition.
 - An old link without `?country=`, such as https://earthciv.org/#city=35620, still opens the United States.
 - https://earthciv.org/?map=earth opens Earth: every edition on one map, the United States and Canada joined along
-  their border. Dragging north from Detroit crosses into Ontario without a seam; a city's card opens it in its
-  edition; World and the map menu work as on an edition, and each edition's map menu lists "Earth: all editions".
+  their border. Dragging north from Detroit crosses into Ontario. Canada and the U.S. in the map menu focus those
+  countries on Earth. City and region cards open on the same map, and Local statistics shows the selected place's figures.
 - **Share → Copy link** on a city or a lens creates a `/share/` URL. Its HTML has the matching title and preview
   image, and opening it in a browser restores the map view.
 - A map's own page, such as https://earthciv.org/map/deciv/, has its title and preview image

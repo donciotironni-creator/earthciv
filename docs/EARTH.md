@@ -8,18 +8,16 @@ next, as on a strategy game's world map.
 It opens at `?map=earth`. The map menu lists it on every page ("Earth: all editions"), and so does the world map's
 list of editions.
 
-## What it shows, and what it leaves to the editions
+## Exploring Earth
 
 - **The same map as the editions draw**: terrain, rivers, coasts, region borders and names, city tiles and city
   banners, by the same code (`web/js/render/`). The border between two editions is drawn as a national border.
-- **A card for whatever is picked**: a city (its population with its year, its region), a region (its cities), an
-  edition, or a country without an edition. A city's and a region's card link into the edition, opened on that place.
+- **Cards for countries, regions and cities.** Explore a country's regions and largest cities, or open a city's
+  region from its card. Each selection keeps the same map on screen.
 - **A search over every edition's cities and regions**, one button per edition that flies to it, and a minimap of
   the whole plane.
-- **No figures side by side.** The editions' numbers come from different statistical offices and years (populations
-  alone are for 2025 in two editions and 2026 in the third). Earth shows no lens, no report and no ranking, so it
-  never compares them. A city's population is the one figure it shows, with its year. Everything else is one click
-  away, in the edition.
+- **Local statistics** in each card load on demand. Figures come from the selected place's edition and show their
+  reporting years and currency where applicable.
 
 ## How the editions are joined
 
@@ -195,6 +193,7 @@ the engine's modules a bare manifest, so each uses its neutral wording.
 | Module | What |
 | --- | --- |
 | `earth/scene.js` | The data as the page uses it: charts, editions, lands, and what is at a point of the map |
+| `earth/details.js` | Loads local statistics from the relevant edition when a card's statistics are opened |
 | `earth/fog.js` | The distance fields and the two masks |
 | `earth/render.js` | The layers: sea and far lands, near lands, each chart through `render/map.js`, the editions' names; then marks and banners every frame |
 | `earth/minimap.js` | The whole plane in small |

@@ -467,8 +467,7 @@ class EarthPageTest(unittest.TestCase):
         self.assertIn('target.searchParams.delete("map");', m.group(0))
 
     def test_earth_compares_no_figures_across_editions(self):
-        # The editions' figures come from different years and offices. Earth shows where things are and how many
-        # people live in a city, with the year, and opens the edition for everything else.
+        # Local cards fetch figures for the selected place. The map and its controls don't compare editions.
         for name in ("main.js", "render.js", "scene.js", "fog.js", "minimap.js"):
             src = read("js", "earth", name)
             with self.subTest(file=name):
@@ -477,8 +476,8 @@ class EarthPageTest(unittest.TestCase):
                 self.assertNotRegex(src, r"\.(gdp|median_income|unemployment|yields|jobs|growth)\b")
         main = read("js", "earth", "main.js")
         self.assertIn("yearOf(ed)", main)  # a city's population is shown with its year
-        self.assertIn("editionAt(ed, `city=${encodeURIComponent(c.id)}`)", main)
-        self.assertIn("editionAt(ed, `state=${encodeURIComponent(st.abbr)}`)", main)
+        self.assertIn("await placeFacts(ed, sel.kind, key)", main)
+        self.assertNotIn("editionUrl", main)
 
     def test_the_border_between_two_editions_is_a_national_border(self):
         world = read("js", "world.js")
