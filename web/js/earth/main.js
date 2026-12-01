@@ -851,10 +851,10 @@ function initEarthHelp() {
   const touch = matchMedia("(hover: none)").matches;
   const rows = touch ? [
     ["Move", [[["Drag"], "Move across the map, over any border"], [["Pinch"], "Zoom in and out"], [["Double-tap"], "Zoom in on a spot"], [["Flick"], "Let the map glide on"]]],
-    ["Explore", [[["Tap a city"], "Its card, and the way into its edition"], [["Tap land"], "The region, or a country without an edition"], [["Search"], "Any city or region of any edition"]]],
+    ["Explore", [[["Tap a city"], "Open its card and local statistics on Earth"], [["Tap land"], "The region, or a country without an edition"], [["Search"], "Any city or region of any edition"]]],
   ] : [
     ["Move", [[["Drag", "←↑→↓", "WASD"], "Move across the map, over any border"], [["Scroll", "+", "–"], "Zoom in and out"], [["Double-click"], "Zoom in on a spot"], [["0"], "Show every edition"], [["Minimap"], "Click or drag to jump"]]],
-    ["Explore", [[["Click city"], "Its card, and the way into its edition"], [["Click land"], "The region, or a country without an edition"], [["/"], "Search any city or region of any edition"]]],
+    ["Explore", [[["Click city"], "Open its card and local statistics on Earth"], [["Click land"], "The region, or a country without an edition"], [["/"], "Search any city or region of any edition"]]],
     ["Panels", [[["?"], "This help"], [["Esc"], "Close help, the search, then the card"]]],
   ];
   card.innerHTML = `
