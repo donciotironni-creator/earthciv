@@ -763,14 +763,15 @@ async function main() {
       } else if (state.selectedCity || state.selectedState != null) clearSelection();
       if (p.at) {
         const [x, y, z] = p.at;
-        const s = cam.clampScale(fitScale() * 2 ** z);
+        const scale = fitScale() * 2 ** z;
         if (initial) {
           cam.stop();
           cam.x = x;
           cam.y = y;
-          cam.scale = s;
+          // A saved Earth view may be wider than this edition. Its zoom limit arrives with the charts.
+          cam.scale = earthState === "loading" ? Math.min(cam.maxScale, Math.max(1e-4, scale)) : cam.clampScale(scale);
           cam.clamp();
-        } else cam.flyTo(x, y, s, 650);
+        } else cam.flyTo(x, y, scale, 650);
         userMoved = true;
       } else if (!initial && !city && sIdx < 0) {
         const h = homeView();
@@ -1473,6 +1474,7 @@ async function main() {
       console.warn("Earth is not drawn around this map:", err.message || err);
       earthState = "none";
       cam.bounds = { x0: 0, y0: 0, x1: world.width, y1: world.height };
+      cam.scale = cam.clampScale(cam.scale);
       cam.clamp();
       requestDraw();
       return;
@@ -1481,6 +1483,8 @@ async function main() {
     earthState = "ready";
     cam.bounds = a.bounds;
     updateMinScale();
+    cam.scale = cam.clampScale(cam.scale);
+    cam.clamp();
     const mini = document.createElement("canvas");
     mini.id = "minimap-earth";
     mini.hidden = true;
