@@ -182,23 +182,21 @@ export function createPainter(scene) {
   }
 
   // An edition's name across its land, in the region names' lettering, while the edition is small on screen. Once
-  // its regions' own names are readable it has faded out. strength(edition) → 0…1 holds a name back further.
+  // its regions' own names are readable it has faded out. strength(edition) → 0…1 holds a name back further. However
+  // small the edition, its name stays readable: far out it is how the country is found (and picked, around.js).
   function paintNames(ctx, vp, strength = null) {
     ctx.setTransform(vp.dpr, 0, 0, vp.dpr, 0, 0);
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
     ctx.lineJoin = "round";
     for (const ed of scene.editions) {
-      const wide = (ed.box[2] - ed.box[0]) * vp.s;
-      const alpha = (1 - Math.min(1, Math.max(0, (wide - NAME_UNTIL_PX + 90) / 260))) * (strength ? strength(ed) : 1);
-      if (alpha < 0.03 || wide < 46) continue;
-      const text = ed.name.toUpperCase();
-      const px = Math.max(10, Math.min(30, (wide * 0.92) / (text.length * 1.08)));
+      const { text, px, gap, alpha: shown } = nameStyle(ed, vp.s);
+      const alpha = shown * (strength ? strength(ed) : 1);
+      if (alpha < 0.03) continue;
       const sx = (ed.centre[0] - vp.x0) * vp.s, sy = (ed.centre[1] - vp.y0) * vp.s;
       if (sx < -300 || sy < -60 || sx > vp.cssW + 300 || sy > vp.cssH + 60) continue;
       ctx.font = `bold ${px.toFixed(1)}px ${LABEL_FONT}`;
       const spaced = "letterSpacing" in ctx;
-      const gap = px * 0.22;
       if (spaced) ctx.letterSpacing = `${gap.toFixed(1)}px`;
       ctx.lineWidth = Math.max(2.5, px * 0.16);
       ctx.strokeStyle = `rgba(14, 12, 8, ${0.62 * alpha})`;
@@ -326,6 +324,18 @@ export function createPainter(scene) {
     paint, fogs, plane, drawThumb,
     strength: (chart, x, y, layer) => fogs.get(chart).strength(x, y, layer),
   };
+}
+
+/**
+ * How an edition's name is set across its land at `s` css px per km (paintNames): the text, its size and letter
+ * spacing in css px, and how much of it shows (0…1), from full while the edition is under NAME_UNTIL_PX - 90 px wide
+ * to nothing 260 px wider.
+ */
+export function nameStyle(ed, s) {
+  const wide = (ed.box[2] - ed.box[0]) * s;
+  const text = ed.name.toUpperCase();
+  const px = Math.max(10, Math.min(30, (wide * 0.92) / (text.length * 1.08)));
+  return { text, px, gap: px * 0.22, alpha: 1 - Math.min(1, Math.max(0, (wide - NAME_UNTIL_PX + 90) / 260)) };
 }
 
 /**

@@ -64,6 +64,8 @@ const DEBOUNCE_MS = 350;
  *   set(value | null)       apply a value from the URL (on load, Back/Forward, a pasted link); null = absent.
  *   A key registered after the page loaded gets set(value) once, right away (in a microtask), if the current
  *   hash has it. Until then, writes keep the key's value from the URL as it is (see `unclaimed`).
+ *   transient: true         a key that is read on arrival and never written (main.js's px): the address that
+ *                           leaves it out is the same history entry, so dropping it does not take a Back to undo.
  */
 export function createHashState(opts) {
   const extras = new Map(); // key -> {get, set}
@@ -98,7 +100,7 @@ export function createHashState(opts) {
   const sig = (core, ex) => `${core.lens || ""}|${core.city || ""}|${core.state || ""}|${ex.map((e) => e.join("=")).join("&")}`;
   const hashSig = (hash) => {
     const p = params(hash);
-    const ex = [...extras.keys()].filter((k) => p.get(k)).map((k) => [k, p.get(k)]);
+    const ex = [...extras].filter(([k, h]) => !h.transient && p.get(k)).map(([k]) => [k, p.get(k)]);
     return sig(parseHash(hash), ex);
   };
   let entrySig = hashSig(location.hash);
@@ -115,7 +117,7 @@ export function createHashState(opts) {
       return;
     }
     const url = location.pathname + location.search + (hash || "");
-    const s = sig(core, ex);
+    const s = sig(core, ex.filter(([k]) => !extras.get(k)?.transient));
     try {
       if (s !== entrySig) history.pushState(null, "", url);
       else history.replaceState(null, "", url);

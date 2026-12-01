@@ -652,6 +652,17 @@ class EarthPageTest(unittest.TestCase):
         # Another edition's land opens that edition's own page; it is never drawn with this page's figures.
         self.assertIn("location.assign(farUrl(hit, mx, my));", main)
 
+    def test_crossing_to_another_edition_lands_on_the_place_and_takes_one_back(self):
+        # The page that opens reads the view it was handed once, and drops it from its address in the same history
+        # entry (tests/js/earthArrival.test.mjs); handed over from far out, it opens on the place, as a link to it does.
+        main = read("js", "main.js")
+        self.assertIn('url.register("px", { get: () => null, set() {}, transient: true });', main)
+        self.assertIn("const at = handed != null && handed < fitScale() * FAR_OUT ? null : p.at;", main)
+        # Far out, an edition's name is a mark to click; "Earth" frames every edition, on a phone too.
+        self.assertIn("const named = around.nameAt(mx, my, cam, ownNameShown(cam.scale));", main)
+        self.assertIn("const b = around.whole;", main)
+        self.assertNotIn("earthBox", read("js", "earth", "around.js"))
+
     def test_the_border_between_two_editions_is_a_national_border(self):
         world = read("js", "world.js")
         self.assertIn("const nationOf = world.states.map((s) => s.nation ?? null);", world)
