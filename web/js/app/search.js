@@ -11,8 +11,9 @@ defaults({
 });
 
 /**
- * opts: {cities, states (list of {name, abbr, population?, sub?}), onPick({kind:'city'|'state', city?, index?})}.
- * A state's `sub` is the line under its name, in place of the edition's word for a region (Earth says whose it is).
+ * opts: {cities, states (list of {name, abbr, population?}), onPick({kind:'city'|'state'|'far', city?, index?, url?})}.
+ * add(places) lists places of other editions as well ({name, full?, abbr?, population?, sub, emblem?, region?, url}):
+ * each comes after this edition's own places that match as well, and is picked as {kind: 'far', url}.
  */
 export function initSearch(opts) {
   const input = document.getElementById("search-input");
@@ -34,7 +35,7 @@ export function initSearch(opts) {
   (opts.states || []).forEach((s, index) => {
     if (!s) return;
     entries.push({ kind: "state", index, name: s.name, n: norm(s.name), full: norm(s.abbr), abbr: (s.abbr || "").toLowerCase(),
-      pop: s.population || 0, sub: s.sub || TERMS.region.one, label: s.name });
+      pop: s.population || 0, sub: TERMS.region.one, label: s.name });
   });
 
   let results = [];
@@ -56,7 +57,7 @@ export function initSearch(opts) {
     const out = [];
     for (const e of entries) {
       const s = score(e, q);
-      if (s >= 0) out.push([s, e]);
+      if (s >= 0) out.push([e.kind === "far" ? s + 0.5 : s, e]);
     }
     out.sort((a, b) => a[0] - b[0] || b[1].pop - a[1].pop);
     return out.slice(0, MAX).map((x) => x[1]);
@@ -81,7 +82,7 @@ export function initSearch(opts) {
     }
     box.innerHTML = results
       .map((e, i) => `<div class="sr-item ${i === sel ? "sel" : ""}" role="option" id="sr-${i}" aria-selected="${i === sel}" data-i="${i}">
-        <span class="sr-ic">${e.kind === "state" ? icon("terrain", "🗺️", { size: 16 }) : icon("pop", "🏙️", { size: 16 })}</span>
+        <span class="sr-ic">${e.emblem ? esc(e.emblem) : e.kind === "state" ? icon("terrain", "🗺️", { size: 16 }) : icon("pop", "🏙️", { size: 16 })}</span>
         <span class="sr-main"><b>${esc(e.label)}</b><span class="sr-sub">${esc(e.sub)}</span></span>
         <span class="sr-pop">${e.pop ? popShort(e.pop) : ""}</span></div>`)
       .join("");
@@ -98,7 +99,7 @@ export function initSearch(opts) {
     close();
     input.value = "";
     input.blur();
-    opts.onPick(e.kind === "city" ? { kind: "city", city: e.city } : { kind: "state", index: e.index });
+    opts.onPick(e.kind === "far" ? { kind: "far", url: e.url } : e.kind === "city" ? { kind: "city", city: e.city } : { kind: "state", index: e.index });
   }
 
   function close() {
@@ -168,6 +169,12 @@ export function initSearch(opts) {
       input.blur();
     },
     query,
+    add(places) {
+      for (const p of places || []) {
+        entries.push({ kind: "far", url: p.url, name: p.name, n: norm(p.name), full: norm(p.full), abbr: p.region ? (p.abbr || "").toLowerCase() : "",
+          pop: p.population || 0, sub: p.sub || "", label: p.name, emblem: p.emblem || "" });
+      }
+    },
     get isOpen() { return document.activeElement === input || !box.hidden; },
   };
 }

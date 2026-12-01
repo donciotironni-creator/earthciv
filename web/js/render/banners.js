@@ -650,12 +650,15 @@ function nearestFree(placed, x0, lo, hi, W, r0, r1) {
  * Its plate takes the first of its spots (SPOTS_CAPITAL) after which every city bigger than it still gets a plate,
  * or failing that the spot that leaves the most of their population labelled.
  *
- * A map of several countries (Earth) also sets:
+ * The plates of the other editions around an edition's map (earth/around.js) also set:
  * bannerAlways (optional array of cities): placed after the capital, whatever their size, so each country's capital
  * is labelled, not only the first one's.
  * bannerRadius (optional, km): the hex radius the population floor and the plate size are worked out for, in place
  * of this world's own, so that worlds with hexes of different sizes name cities of the same size at the same zoom.
  * bannerBudget (optional): the most plates to place, in place of the count worked out from the screen's area.
+ * bannerTaken (optional array of {x, y, w, h} css px): room that plates drawn before this call already take.
+ * bannerFill (optional number): where room is left over, towns under the population floor get a plate only down
+ * to this many people (the page's own map names any town there: a region is not left without a name).
  */
 export function drawBanners(ctx, cam, w, state, yields, nation = state.nation) {
   const { grid } = w;
@@ -744,7 +747,7 @@ export function drawBanners(ctx, cam, w, state, yields, nation = state.nation) {
   // when that spot is taken), then the rest by population. `score` sums the population of the plates placed, and of
   // those of cities bigger than the capital, whose `missed` counts the ones left without a plate.
   const layout = (capSpot) => {
-    const placed = [], out = [];
+    const placed = state.bannerTaken ? state.bannerTaken.slice() : [], out = [];
     const score = { bigger: 0, all: 0, missed: 0 };
     let shown = 0, tiers = 0;
     // First the selected city, the capital and the cities that are always labelled, then the rest by population.
@@ -807,6 +810,7 @@ export function drawBanners(ctx, cam, w, state, yields, nation = state.nation) {
   // ROOM_Y), biggest first, up to the count budget, so a sparse region is not left without a name. Every such city
   // tries the spot centred above it before any tries the one below, so none loses its usual spot to a neighbour's
   // banner set below. These plates stay clear of the top bar and the lens dock, and never slide away from their city.
+  const fillFloor = state.bannerFill ?? 0;
   if (plan.shown < budget && minPop > 0) {
     const done = new Set(plan.out.map((e) => e.city));
     const roomy = (r) => !plan.placed.some((p) => r.x - ROOM_X < p.x + p.w && p.x < r.x + r.w + ROOM_X &&
@@ -815,6 +819,7 @@ export function drawBanners(ctx, cam, w, state, yields, nation = state.nation) {
       for (const city of cities) {
         if (plan.shown >= budget) break;
         if (city.population >= minPop || done.has(city)) continue;
+        if (city.population < fillFloor) break; // cities are sorted by population
         const c = prep(city);
         if (!c || c.sx < 0 || c.sx > cam.w) continue;
         const p = fit(c, plan.placed, false, spot);

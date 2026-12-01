@@ -60,6 +60,24 @@ test("closing leaves a sea too wide to be a strait open", () => {
   assert.ok(at(closed, 1000 + CLOSE_KM + 300, 700) > 200);
 });
 
+test("the sea between a country's two halves is inside it, though it opens on the ocean", () => {
+  // Two blocks of land 700 km apart, the sea between them open to the north and the south (Malaysia's two halves).
+  const c = chart(90, 60, (x, y) => y > 600 && y < 1500 && (x < 1200 || x > 1900));
+  const land = distanceField(c.grid, (i) => c.owner[i] >= 0, c.width, c.height, 1200);
+  assert.ok(at(land, 1550, 1000) > 250, "the middle of that sea is far from either shore");
+  const closed = closing(land, CLOSE_KM);
+  assert.equal(at(closed, 1550, 1000), 0, "between the two shores: inside");
+  assert.equal(at(closed, 1550, 700), 0, "up to the line between the two northern capes");
+  // North of both blocks there is no shore on the other side: open sea, as far from land as before.
+  assert.ok(at(closed, 1550, 200) > 300, String(at(closed, 1550, 200)));
+  assert.ok(Math.abs(at(closed, 600, 250) - at(land, 600, 250)) < 1e-6, "an open coast has not moved");
+  // A lake: water with land all round is inside whatever its size, up to the span.
+  const lake = chart(60, 60, (x, y) => Math.hypot(x - 1300, y - 1100) > 200);
+  const field = distanceField(lake.grid, (i) => lake.owner[i] >= 0, lake.width, lake.height, 400);
+  assert.ok(at(field, 1300, 1100) > 100);
+  assert.equal(at(closing(field, CLOSE_KM), 1300, 1100), 0);
+});
+
 test("the hexes fade out before the edge of what the chart knows", () => {
   // Land in the middle with about 200 km of sea on every side, as around an edition's own map.
   const c = chart(40, 40, (x, y) => x > 200 && x < 39 * W - 200 && y > 200 && y < 39 * H - 200);

@@ -16,18 +16,19 @@ export const WORLD_HOME = html?.dataset?.home === "world";
 // makers and World Rankings.
 export const WORLD_HASH_KEYS = ["ports", "country", "makers", "rankings"];
 
-// Earth, the map that joins every edition (js/earth/, docs/EARTH.md), lives at ?map=earth. It is no edition: it has
-// no manifest and no folder of its own figures, only the editions' hexes on one plane.
+// Earth: the rest of the world around every edition's map (js/earth/, docs/EARTH.md). It is no page of its own:
+// ?map=earth opens an edition's page on the whole map, every edition in view.
 export const EARTH = Object.freeze({ id: "earth", name: "Earth", emblem: "🌐" });
-/** True when this page load opens on Earth. */
+/** True when this page load opens on Earth: an edition's page, flown out to the whole map. */
 export const OPENS_ON_EARTH = typeof location !== "undefined" && new URLSearchParams(location.search).get("map") === EARTH.id;
 
-/** Earth's address. `hash` (without the #) names what it opens on: an edition (`nation=ca`), a city or a region. */
-export function earthUrl(hash = "") {
+/** Earth's address: the whole map, on the page of the edition `id` (the default edition's when it names none). */
+export function earthUrl(id = null) {
   const target = new URL(location.href);
   target.searchParams.delete("country");
   target.searchParams.set("map", EARTH.id);
-  target.hash = hash;
+  if (id) target.searchParams.set("country", id);
+  target.hash = "";
   return target.href;
 }
 
@@ -46,6 +47,14 @@ const decision = decide();
 export const OPENS_ON_WORLD = decision.world;
 /** An ISO 3166 code from ?country= to pick on the world map (?country=fr), or null. */
 export const REQUESTED_PICK = decision.pick;
+
+/** The address of the world map with the country `iso` picked: where a country without an edition has its maps. */
+export function worldUrl(iso) {
+  const target = new URL(location.href);
+  target.search = "";
+  target.hash = `country=${encodeURIComponent(String(iso).toUpperCase())}`;
+  return target.href;
+}
 
 /** The address of a built-in edition: ?country=<id>. Without WORLD_HOME the default edition needs no parameter. */
 export function editionUrl(id, defaultId = null) {

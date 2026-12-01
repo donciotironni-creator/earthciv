@@ -831,7 +831,9 @@ city banners: the first non-null `hit()` wins and its `tooltip(item)` is shown (
 `"hover"` event payload is `{cell, city, resource, x, y, layer, item}` (`layer` = id or null). A click builds
 `ev = {cell, city, resource, state, x, y, pointerType, layer, item}`; outside a mode the layer's `click(item, ev)` goes
 first (true consumes it), then the `"mapclick"` handlers, then the default (select city/state). While a mode is active
-(City View, advisors) the `"mapclick"` handlers go first and the layer's `click` only after them.
+(City View, advisors) the `"mapclick"` handlers go first and the layer's `click` only after them. Where the edition
+has no land of its own the default is Earth's: another edition's land opens that edition's page at the same place, a
+country without an edition shows its card ([EARTH.md](EARTH.md)); neither happens while a mode is active.
 
 **Map toggles.** `app.ui.addMapToggle({id, label, icon, get() → bool, set(on), title?, default?}) → remove()`: a switch
 in the "Map" menu next to the Resources toggle in the lens dock (one button + a small menu, so it fits phones). `set` is
@@ -842,6 +844,8 @@ added after load are set from it, and ids whose extension has not loaded yet sta
 hash), e.g. an advisor's "show roads, rail and forts" button; false if no toggle has that id (yet).
 
 **URL.** Core keys: `lens`, `city` (CBSA id), `state`, `at`, plus extension keys (`advisor`, `layers`, ...).
+* `px=<css px per km>` is read once, on arrival, and never written: the page of one edition opens another's at the
+  same place with it ([EARTH.md](EARTH.md)), since the two pages' `z` are relative to different maps.
 * `#state=` accepts a FIPS code (`48`, `6`), a postal code (`TX`, `tx`) or a state name; a link keeps the form it
   was opened with.
 * `at=x,y,z`: `x`, `y` = the map-km point at the centre of the screen (rounded), and `z` = **log2(camera scale ÷

@@ -1,10 +1,11 @@
-"""Tests for Earth, the map that joins every edition (pipeline/earth.py builds web/data/earth/, web/js/earth/ draws
-it; docs/EARTH.md).
+"""Tests for Earth, the rest of the world around every edition's map (pipeline/earth.py builds web/data/earth/,
+web/js/earth/ draws it on each edition's page; docs/EARTH.md).
 
 * The files in web/data/earth/ are built from the editions as they are now.
-* A chart that joins editions keeps every hex of its first edition, finds the others' hexes again on its lattice,
-  and leaves no land unowned between two of them.
-* The page is every edition and none of them: it loads no edition's manifest and compares no figures across them.
+* Every edition has a chart of its own: its own lattice, kept hex for hex, with the editions it borders found again
+  on it, and no land left unowned between two of them.
+* Earth is no page of its own: its address opens an edition's page, which draws its own map itself and compares no
+  figures across editions.
 * The view's own rules (the fog, the scene) are tested in tests/js/earth*.test.mjs, which this file runs through Node.
 """
 
@@ -20,7 +21,7 @@ from pathlib import Path
 
 from pipeline import earth
 from pipeline.core.hexgrid import SQRT3, HexGrid
-from pipeline.core.projections import LambertConformalConic, frame
+from pipeline.core.projections import CappedAlbers, LambertConformalConic, MapFrame, frame
 
 ROOT = Path(__file__).resolve().parents[1]
 WEB = ROOT / "web"
@@ -87,184 +88,284 @@ class EarthPackTest(unittest.TestCase):
                         "run  uv run python -m pipeline.earth  and commit web/data/earth/")
         self.assertEqual(sorted(p.name for p in PACK.glob("*.json")), sorted(["earth.json", *(c["file"] for c in self.doc["charts"])]))
 
-    def test_every_edition_is_on_the_map_in_the_menus_order(self):
+    def test_every_edition_has_a_chart_of_its_own_in_the_menus_order(self):
         index = load(DATA / "editions.json")["editions"]
         self.assertEqual([e["id"] for e in self.doc["editions"]], [e["id"] for e in index])
+        self.assertEqual([c["id"] for c in self.doc["charts"]], [e["id"] for e in index])
         for ed, listed in zip(self.doc["editions"], index):
             with self.subTest(edition=ed["id"]):
                 self.assertEqual((ed["name"], ed["emblem"]), (listed["name"], listed["emblem"]))
-                chart = self.charts[ed["chart"]]
-                self.assertIn(ed["id"], chart["entry"]["editions"])
-                # Its regions are its own edition's, in their order, at their place in the chart's list.
-                lo, count = ed["regions"]
-                own = self.worlds[ed["id"]]["states"]
-                self.assertEqual(count, len(own))
-                self.assertEqual([s["name"] for s in chart["world"]["states"][lo:lo + count]], [s["name"] for s in own])
-                self.assertEqual(ed["hexes"], sum(lo <= o < lo + count for o in chart["world"]["owner"]))
+                own = self.worlds[ed["id"]]
+                # Its own map, for a page that shows it on another edition's chart.
+                self.assertEqual((ed["grid"], ed["width"], ed["height"]), (own["grid"], own["width"], own["height"]))
                 self.assertEqual(ed["year"], load(DATA / ed["id"] / "nation.json")["year"])
                 self.assertTrue(ed["terms"]["region"]["one"] and ed["terms"]["region"]["many"])
+                # Its chart is its own lattice: its regions come first, as on its own map, and its land is all there.
+                chart = self.charts[ed["id"]]
+                first = chart["entry"]["editions"][0]
+                self.assertEqual((first["id"], first["regions"]), (ed["id"], [0, len(own["states"])]))
+                self.assertEqual(first["hexes"], sum(o >= 0 for o in own["owner"]))
+
+    def test_an_edition_is_where_each_chart_says(self):
+        for cid, chart in self.charts.items():
+            for place in chart["entry"]["editions"]:
+                with self.subTest(chart=cid, edition=place["id"]):
+                    # Its regions are its own edition's, in their order, at their place in the chart's list.
+                    lo, count = place["regions"]
+                    own = self.worlds[place["id"]]["states"]
+                    self.assertEqual(count, len(own))
+                    self.assertEqual([s["name"] for s in chart["world"]["states"][lo:lo + count]], [s["name"] for s in own])
+                    self.assertEqual(place["hexes"], sum(lo <= o < lo + count for o in chart["world"]["owner"]))
+                    e = chart["entry"]
+                    x0, y0, x1, y1 = place["box"]
+                    self.assertTrue(e["x"] <= x0 < x1 <= e["x"] + e["width"] and e["y"] <= y0 < y1 <= e["y"] + e["height"])
+                    self.assertTrue(x0 < place["centre"][0] < x1 and y0 < place["centre"][1] < y1)
 
     def test_the_regions_of_a_chart_are_its_editions_one_after_another(self):
         for cid, chart in self.charts.items():
             with self.subTest(chart=cid):
-                spans = sorted(tuple(e["regions"]) for e in self.doc["editions"] if e["chart"] == cid)
                 at = 0
-                for lo, count in spans:
+                for place in chart["entry"]["editions"]:
+                    lo, count = place["regions"]
                     self.assertEqual(lo, at)
                     at += count
                 self.assertEqual(at, len(chart["world"]["states"]))
                 owners = set(chart["world"]["owner"])
                 self.assertLessEqual(owners, set(range(-2, at)))
 
-    def test_the_charts_lie_apart_on_the_plane(self):
+    def test_a_page_draws_its_own_chart_and_one_for_every_other_group(self):
+        ids = [e["id"] for e in self.doc["editions"]]
+        self.assertEqual(sorted(self.doc["scenes"]), sorted(ids))
+        group = {cid: c["entry"]["group"] for cid, c in self.charts.items()}
+        for eid, scene in self.doc["scenes"].items():
+            with self.subTest(edition=eid):
+                self.assertEqual(scene[0], eid, "its own chart first")
+                # Every edition is on exactly one of the scene's charts, and no group is drawn twice.
+                shown = [p["id"] for cid in scene for p in self.charts[cid]["entry"]["editions"]]
+                self.assertEqual(sorted(shown), sorted(ids))
+                self.assertEqual(len({group[cid] for cid in scene}), len(scene))
+                # A group the page is not in is drawn from its first edition's chart.
+                for cid in scene[1:]:
+                    cfg = next((g for g in earth.JOINED if g["id"] == group[cid]), None)
+                    self.assertEqual(cid, cfg["editions"][0] if cfg else group[cid])
+        # Joined editions are on each other's charts.
+        for cfg in earth.JOINED:
+            for eid in cfg["editions"]:
+                self.assertEqual(sorted(p["id"] for p in self.charts[eid]["entry"]["editions"]), sorted(cfg["editions"]))
+                self.assertEqual(self.charts[eid]["entry"]["group"], cfg["id"])
+
+    def test_the_charts_of_a_page_lie_apart_on_the_plane(self):
         plane = self.doc["plane"]
-        boxes = []
-        for chart in self.charts.values():
+        box = {}
+        for cid, chart in self.charts.items():
             e = chart["entry"]
             self.assertGreaterEqual(e["x"], 0)
             self.assertGreaterEqual(e["y"], 0)
             self.assertLessEqual(e["x"] + e["width"], plane["width"])
             self.assertLessEqual(e["y"] + e["height"], plane["height"])
-            boxes.append((e["x"], e["y"], e["x"] + e["width"], e["y"] + e["height"]))
-        for i, a in enumerate(boxes):
-            for b in boxes[i + 1:]:
-                self.assertFalse(a[0] < b[2] and b[0] < a[2] and a[1] < b[3] and b[1] < a[3], "two charts overlap")
-        for ed in self.doc["editions"]:
-            e = self.charts[ed["chart"]]["entry"]
-            x0, y0, x1, y1 = ed["box"]
-            self.assertTrue(e["x"] <= x0 < x1 <= e["x"] + e["width"] and e["y"] <= y0 < y1 <= e["y"] + e["height"], ed["id"])
-            self.assertTrue(x0 < ed["centre"][0] < x1 and y0 < ed["centre"][1] < y1, ed["id"])
+            box[cid] = (e["x"], e["y"], e["x"] + e["width"], e["y"] + e["height"])
+        for eid, scene in self.doc["scenes"].items():
+            for i, a in enumerate(scene):
+                for b in scene[i + 1:]:
+                    a_, b_ = box[a], box[b]
+                    self.assertFalse(a_[0] < b_[2] and b_[0] < a_[2] and a_[1] < b_[3] and b_[1] < a_[3], f"{eid}: {a} and {b} overlap")
 
     def test_an_edition_alone_is_drawn_from_its_own_map(self):
         # Malaysia shares no border with another edition: its chart is its own world.json, not a copy of it.
         alone = [c for c in self.charts.values() if len(c["entry"]["editions"]) == 1]
         self.assertTrue(alone)
         for chart in alone:
-            eid = chart["entry"]["editions"][0]
+            eid = chart["entry"]["editions"][0]["id"]
             self.assertEqual(chart["entry"]["world"], f"{eid}/world.json")
             self.assertNotIn("world", chart["body"])
             self.assertEqual(chart["entry"]["grid"], self.worlds[eid]["grid"])
+            self.assertEqual(chart["entry"]["offset"], [0, 0])
 
 
-class JoinedChartTest(unittest.TestCase):
-    """The United States and Canada on one lattice: the U.S. edition's, grown north."""
+class JoinedCharts:
+    """One joined chart with what its checks need (JoinedChartTest runs them on every one)."""
 
-    @classmethod
-    def setUpClass(cls):
-        cls.doc, charts, cls.worlds, cls.cities = Pack.get()
-        joined = [c for c in charts.values() if len(c["entry"]["editions"]) > 1]
-        assert joined, "no chart joins editions"
-        cls.chart = joined[0]
-        cls.world, cls.grid, cls.src = cls.chart["world"], cls.chart["grid"], cls.chart["body"]["src"]
-        cls.ids = cls.chart["entry"]["editions"]
-        cls.base = cls.worlds[cls.ids[0]]
-        cls.base_grid = HexGrid(cls.base["grid"]["radius"], cls.base["grid"]["cols"], cls.base["grid"]["rows"])
-        cls.first = {e["id"]: e["regions"][0] for e in cls.doc["editions"]}
-        cls.span = {e["id"]: tuple(e["regions"]) for e in cls.doc["editions"]}
+    def __init__(self, doc, chart, worlds, cities):
+        self.doc, self.chart, self.worlds, self.cities = doc, chart, worlds, cities
+        self.world, self.grid, self.src = chart["world"], chart["grid"], chart["body"]["src"]
+        self.ids = [p["id"] for p in chart["entry"]["editions"]]
+        self.base = worlds[self.ids[0]]
+        self.base_grid = HexGrid(self.base["grid"]["radius"], self.base["grid"]["cols"], self.base["grid"]["rows"])
+        self.span = {p["id"]: tuple(p["regions"]) for p in chart["entry"]["editions"]}
+        self.first = {eid: lo for eid, (lo, _) in self.span.items()}
+        self.hexes = {p["id"]: p["hexes"] for p in chart["entry"]["editions"]}
         # Where the base edition's lattice sits in the chart's: the same for every hex.
-        i = next(k for k, e in enumerate(cls.src["edition"]) if e == 0)
-        col, row = cls.grid.col_row(i)
-        bcol, brow = cls.base_grid.col_row(cls.src["cell"][i])
-        cls.shift = (col - bcol, row - brow)
+        i = next(k for k, e in enumerate(self.src["edition"]) if e == 0)
+        col, row = self.grid.col_row(i)
+        bcol, brow = self.base_grid.col_row(self.src["cell"][i])
+        self.shift = (col - bcol, row - brow)
 
     def edition_of(self, owner):
         return next((eid for eid, (lo, count) in self.span.items() if lo <= owner < lo + count), None)
 
-    def test_the_first_edition_keeps_every_hex(self):
-        add_cols, add_rows = self.shift
-        self.assertEqual(add_rows % 2, 0, "an odd number of rows on top would shift the base hexes by half a hex")
-        self.assertEqual(self.grid.radius, self.base_grid.radius)
-        kept = 0
-        for j, owner in enumerate(self.base["owner"]):
-            if owner < 0:
-                continue
-            col, row = self.base_grid.col_row(j)
-            i = self.grid.index(col + add_cols, row + add_rows)
-            self.assertEqual((self.src["edition"][i], self.src["cell"][i]), (0, j))
-            self.assertEqual(self.world["owner"][i], owner)  # the first edition's regions come first in the list
-            for key in ("elev", "elev_max", "water", "relief", "cover"):
-                self.assertEqual(self.world[key][i], self.base[key][j], key)
-            for key, values in self.base["pct"].items():
-                self.assertEqual(self.world["pct"][key][i], values[j], key)
-            kept += 1
-        self.assertEqual(kept, sum(o >= 0 for o in self.base["owner"]))
-        # The lattice's projection, as the terrain art reads it, is the base edition's moved with the lattice.
-        step_x, step_y = SQRT3 * self.grid.radius, 1.5 * self.grid.radius
-        spec = load(DATA / self.ids[0] / "edition.json")["projection"]
-        self.assertAlmostEqual(self.world["projection"]["min_x"], spec["west_km"] - add_cols * step_x, places=6)
-        self.assertAlmostEqual(self.world["projection"]["max_y"], spec["north_km"] + add_rows * step_y, places=6)
-        self.assertEqual(self.world["projection"]["margin"], 0)
+
+class JoinedChartTest(unittest.TestCase):
+    """The United States and Canada on each other's charts: each one's own lattice, grown to hold the other."""
+
+    @classmethod
+    def setUpClass(cls):
+        doc, charts, worlds, cities = Pack.get()
+        cls.joined = [JoinedCharts(doc, c, worlds, cities) for c in charts.values() if len(c["entry"]["editions"]) > 1]
+        assert len(cls.joined) >= 2, "no editions are joined"
+
+    def each(self):
+        for j in self.joined:
+            with self.subTest(chart=j.ids[0]):
+                yield j
+
+    def test_the_charts_own_edition_keeps_every_hex(self):
+        for j in self.each():
+            add_cols, add_rows = j.shift
+            self.assertEqual(add_rows % 2, 0, "an odd number of rows on top would shift the base hexes by half a hex")
+            self.assertEqual(j.grid.radius, j.base_grid.radius)
+            kept = 0
+            for k, owner in enumerate(j.base["owner"]):
+                if owner < 0:
+                    continue
+                col, row = j.base_grid.col_row(k)
+                i = j.grid.index(col + add_cols, row + add_rows)
+                self.assertEqual((j.src["edition"][i], j.src["cell"][i]), (0, k))
+                self.assertEqual(j.world["owner"][i], owner)  # its regions come first in the chart's list
+                for key in ("elev", "elev_max", "water", "relief", "cover"):
+                    self.assertEqual(j.world[key][i], j.base[key][k], key)
+                for key, values in j.base["pct"].items():
+                    self.assertEqual(j.world["pct"][key][i], values[k], key)
+                kept += 1
+            self.assertEqual(kept, sum(o >= 0 for o in j.base["owner"]))
+            # Where its own map begins on the chart, as the page reads it to lay its map over the chart's hexes.
+            step_x, step_y = SQRT3 * j.grid.radius, 1.5 * j.grid.radius
+            offset = j.chart["entry"]["offset"]
+            self.assertAlmostEqual(offset[0], add_cols * step_x, places=3)
+            self.assertAlmostEqual(offset[1], add_rows * step_y, places=3)
+            # The lattice's projection, as the terrain art reads it (it knows the U.S. Albers only), is the edition's
+            # moved with the lattice; a chart in another projection declares none.
+            spec = load(DATA / j.ids[0] / "edition.json")["projection"]
+            if spec["kind"] == "albers":
+                self.assertAlmostEqual(j.world["projection"]["min_x"], spec["west_km"] - add_cols * step_x, places=6)
+                self.assertAlmostEqual(j.world["projection"]["max_y"], spec["north_km"] + add_rows * step_y, places=6)
+                self.assertEqual(j.world["projection"]["margin"], 0)
+            else:
+                self.assertNotIn("projection", j.world)
 
     def test_every_hex_is_the_hex_it_says_it_comes_from(self):
-        for i, (k, j) in enumerate(zip(self.src["edition"], self.src["cell"])):
-            if k < 0:  # in no edition's map: open sea
-                self.assertEqual((self.world["owner"][i], self.world["water"][i] > 0), (-1, True))
-                continue
-            source = self.worlds[self.ids[k]]
-            owner = self.world["owner"][i]
-            if owner >= 0:
-                self.assertEqual(self.edition_of(owner), self.ids[k])
-            if source["owner"][j] >= 0:
-                self.assertEqual(owner, self.first[self.ids[k]] + source["owner"][j])
-            for key in ("elev", "relief", "cover"):
-                self.assertEqual(self.world[key][i], source[key][j], key)
-            # Sea beside land is coast whichever map the two came from; nothing else about water changes.
-            self.assertIn((source["water"][j], self.world["water"][i]), {(0, 0), (1, 1), (1, 2), (2, 2), (3, 3)})
+        for j in self.each():
+            for i, (k, cell) in enumerate(zip(j.src["edition"], j.src["cell"])):
+                if k < 0:  # in no edition's map: open sea
+                    self.assertEqual((j.world["owner"][i], j.world["water"][i] > 0), (-1, True))
+                    continue
+                source = j.worlds[j.ids[k]]
+                owner = j.world["owner"][i]
+                if owner >= 0:
+                    self.assertEqual(j.edition_of(owner), j.ids[k])
+                if source["owner"][cell] >= 0:
+                    self.assertEqual(owner, j.first[j.ids[k]] + source["owner"][cell])
+                for key in ("elev", "relief", "cover"):
+                    self.assertEqual(j.world[key][i], source[key][cell], key)
+                # Sea beside land is coast whichever map the two came from; nothing else about water changes.
+                self.assertIn((source["water"][cell], j.world["water"][i]), {(0, 0), (1, 1), (1, 2), (2, 2), (3, 3)})
 
     def test_the_editions_meet_along_a_border(self):
-        pairs = Counter()
-        orphans = 0
-        for i, owner in enumerate(self.world["owner"]):
-            around = [self.world["owner"][m] for m in self.grid.neighbours(i)]
-            if owner >= 0:
-                for o in around:
-                    if o >= 0 and self.edition_of(o) != self.edition_of(owner):
-                        pairs[tuple(sorted((self.edition_of(owner), self.edition_of(o))))] += 1
-            elif owner == -2 and not self.world["water"][i]:
-                # Land that no edition owns, with two editions' land beside it: a gap in their border.
-                if len({self.edition_of(o) for o in around if o >= 0}) > 1:
-                    orphans += 1
-        self.assertGreater(sum(pairs.values()), 200, "the editions do not touch")
-        self.assertEqual(orphans, 0, "hexes of land left unowned between two editions: the border rules in "
-                         "pipeline/earth.py joined_chart() need a case for them")
+        for j in self.each():
+            pairs = Counter()
+            orphans = 0
+            for i, owner in enumerate(j.world["owner"]):
+                around = [j.world["owner"][m] for m in j.grid.neighbours(i)]
+                if owner >= 0:
+                    for o in around:
+                        if o >= 0 and j.edition_of(o) != j.edition_of(owner):
+                            pairs[tuple(sorted((j.edition_of(owner), j.edition_of(o))))] += 1
+                elif owner == -2 and not j.world["water"][i]:
+                    # Land that no edition owns, with two editions' land beside it: a gap in their border.
+                    if len({j.edition_of(o) for o in around if o >= 0}) > 1:
+                        orphans += 1
+            self.assertGreater(sum(pairs.values()), 200, "the editions do not touch")
+            self.assertEqual(orphans, 0, "hexes of land left unowned between two editions: the border rules in "
+                             "pipeline/earth.py joined_chart() need a case for them")
 
     def test_a_joined_edition_keeps_its_land(self):
-        # North of the cap the lattice's projection enlarges what it shows (by 9% at 60°N, 24% at 70°N), so a joined
-        # edition has somewhat more hexes here than on its own map, never fewer, and not half as many again.
-        for eid in self.ids[1:]:
-            own = sum(o >= 0 for o in self.worlds[eid]["owner"])
-            here = next(e["hexes"] for e in self.doc["editions"] if e["id"] == eid)
-            self.assertTrue(own <= here <= own * 1.5, f"{eid}: {own} hexes of its own, {here} on the chart")
-            # Each of its regions is there.
-            lo, count = self.span[eid]
-            self.assertEqual({o for o in self.world["owner"] if lo <= o < lo + count}, set(range(lo, lo + count)))
+        # Away from its own standard parallels a lattice's projection enlarges what it shows (the U.S. chart by 9% at
+        # 60°N and 24% at 70°N, Canada's by 12% at 30°N), so a joined edition has somewhat more hexes here than on its
+        # own map, never fewer, and not half as many again.
+        for j in self.each():
+            for eid in j.ids[1:]:
+                own = sum(o >= 0 for o in j.worlds[eid]["owner"])
+                here = j.hexes[eid]
+                self.assertTrue(own <= here <= own * 1.5, f"{eid}: {own} hexes of its own, {here} on the chart")
+                # Each of its regions is there (but one with no hex on its own map: the District of Columbia). A region
+                # of a hex or two could fall between this lattice's hex centres; none does.
+                lo, count = j.span[eid]
+                on_its_own_map = {lo + o for o in j.worlds[eid]["owner"] if o >= 0}
+                self.assertEqual({o for o in j.world["owner"] if lo <= o < lo + count}, on_its_own_map)
 
     def test_every_city_is_on_a_hex_of_its_own_country(self):
-        placed = Counter(c["ed"] for c in self.chart["body"]["cities"])
-        for eid in self.ids:
-            self.assertEqual(placed[eid], sum(c.get("cell") is not None for c in self.cities[eid]), eid)
-        add_cols, add_rows = self.shift
-        own_cell = {eid: {c["id"]: c["cell"] for c in self.cities[eid]} for eid in self.ids}
-        reach = 3 * SQRT3 * self.grid.radius + self.grid.radius
-        for city in self.chart["body"]["cities"]:
-            self.assertEqual(self.edition_of(self.world["owner"][city["cell"]]), city["ed"], city["name"])
-            cx, cy = self.grid.center(*self.grid.col_row(city["cell"]))
-            if city["ed"] == self.ids[0]:
-                col, row = self.base_grid.col_row(own_cell[city["ed"]][city["id"]])
-                self.assertEqual(city["cell"], self.grid.index(col + add_cols, row + add_rows), city["name"])
-            else:
-                self.assertLessEqual(math.hypot(cx - city["x"], cy - city["y"]), reach, city["name"])
-        pops = [c["population"] for c in self.chart["body"]["cities"]]
-        self.assertEqual(pops, sorted(pops, reverse=True), "the banners take the cities largest first")
-        self.assertEqual(sorted(c["ed"] for c in self.chart["body"]["cities"] if c["capital"]), sorted(self.ids))
+        for j in self.each():
+            placed = Counter(c["ed"] for c in j.chart["body"]["cities"])
+            for eid in j.ids:
+                self.assertEqual(placed[eid], sum(c.get("cell") is not None for c in j.cities[eid]), eid)
+            add_cols, add_rows = j.shift
+            own_cell = {eid: {c["id"]: c["cell"] for c in j.cities[eid]} for eid in j.ids}
+            reach = 3 * SQRT3 * j.grid.radius + j.grid.radius
+            for city in j.chart["body"]["cities"]:
+                self.assertEqual(j.edition_of(j.world["owner"][city["cell"]]), city["ed"], city["name"])
+                cx, cy = j.grid.center(*j.grid.col_row(city["cell"]))
+                if city["ed"] == j.ids[0]:
+                    col, row = j.base_grid.col_row(own_cell[city["ed"]][city["id"]])
+                    self.assertEqual(city["cell"], j.grid.index(col + add_cols, row + add_rows), city["name"])
+                else:
+                    self.assertLessEqual(math.hypot(cx - city["x"], cy - city["y"]), reach, city["name"])
+            pops = [c["population"] for c in j.chart["body"]["cities"]]
+            self.assertEqual(pops, sorted(pops, reverse=True), "the banners take the cities largest first")
+            self.assertEqual(sorted(c["ed"] for c in j.chart["body"]["cities"] if c["capital"]), sorted(j.ids))
 
     def test_rivers_stay_on_the_chart_and_on_their_own_editions_hexes(self):
-        self.assertGreater(len(self.world["rivers"]), 100)
-        for river in self.world["rivers"]:
-            pts = river["pts"]
-            self.assertGreaterEqual(len(pts), 4)
-            for a in range(0, len(pts), 2):
-                self.assertGreaterEqual(self.grid.cell_at(pts[a], pts[a + 1]), 0, river["name"])
+        for j in self.each():
+            self.assertGreater(len(j.world["rivers"]), 100)
+            for river in j.world["rivers"]:
+                pts = river["pts"]
+                self.assertGreaterEqual(len(pts), 4)
+                for a in range(0, len(pts), 2):
+                    self.assertGreaterEqual(j.grid.cell_at(pts[a], pts[a + 1]), 0, river["name"])
+
+    def test_a_chart_says_where_its_points_are_on_a_joined_editions_own_map(self):
+        # The page of one edition opens another's at the same place with it: read between the grid's nodes, a point of
+        # the chart is where the two projections put it, to about a km.
+        for j in self.each():
+            spec = load(DATA / j.ids[0] / "edition.json")["projection"]
+            cap = earth.LAT_CAP.get(j.ids[0])
+            proj = CappedAlbers(spec["lat_1"], spec["lat_2"], spec["lat_0"], spec["lon_0"], cap) if cap else earth.edition_projection(spec)
+            dx, dy = j.chart["entry"]["offset"]
+            chart_frame = MapFrame(proj, spec["west_km"], spec["north_km"]).shifted(dx, dy)
+            self.assertEqual(sorted(j.chart["body"]["to"]), sorted(j.ids[1:]))
+            for eid, t in j.chart["body"]["to"].items():
+                own = frame(load(DATA / eid / "edition.json")["projection"])
+                step, cols, rows = t["step"], t["cols"], t["rows"]
+                self.assertEqual(step, earth.LINK_STEP_KM)
+                self.assertEqual(len(t["pts"]), 2 * cols * rows)
+                self.assertGreaterEqual((cols - 1) * step, j.chart["entry"]["width"])
+                self.assertGreaterEqual((rows - 1) * step, j.chart["entry"]["height"])
+
+                def read(x, y):
+                    c, r = min(cols - 2, int(x // step)), min(rows - 2, int(y // step))
+                    u, v = x / step - c, y / step - r
+                    at = lambda cc, rr, d: t["pts"][2 * (rr * cols + cc) + d]
+                    return tuple((at(c, r, d) * (1 - u) + at(c + 1, r, d) * u) * (1 - v)
+                                 + (at(c, r + 1, d) * (1 - u) + at(c + 1, r + 1, d) * u) * v for d in (0, 1))
+
+                # On the joined edition's land: the middle of every tenth of its hexes on the chart.
+                lo, count = j.span[eid]
+                worst = 0.0
+                theirs = [i for i, o in enumerate(j.world["owner"]) if lo <= o < lo + count]
+                for i in theirs[::10]:
+                    x, y = j.grid.center(*j.grid.col_row(i))
+                    want = own.to_map(*chart_frame.to_lonlat(x, y))
+                    got = read(x, y)
+                    worst = max(worst, math.hypot(got[0] - want[0], got[1] - want[1]))
+                self.assertLess(worst, 2.5, f"{j.ids[0]} → {eid}: {worst:.2f} km off between the nodes")
 
 
 class LandsTest(unittest.TestCase):
@@ -309,9 +410,10 @@ class LandsTest(unittest.TestCase):
 
     def test_the_neighbours_are_drawn_near_their_charts(self):
         near = {cid: {p["id"] for p in chart["body"]["near"]} for cid, chart in self.charts.items()}
-        self.assertLessEqual({"MX", "GL", "CU"}, near["na"])
+        for cid in ("us", "ca"):  # each of the two charts of North America
+            self.assertLessEqual({"MX", "GL", "CU"}, near[cid], cid)
         self.assertLessEqual({"ID", "TH", "SG", "BN", "PH"}, near["my"])
-        self.assertNotIn("FR", near["na"] | near["my"])  # far off: one of the far hexes
+        self.assertNotIn("FR", near["us"] | near["ca"] | near["my"])  # far off: one of the far hexes
         self.assertIn("FR", self.doc["far"]["countries"])
 
     def test_the_fog_and_the_data_agree_on_how_far_outlines_are_drawn(self):
@@ -356,7 +458,8 @@ class JoinTest(unittest.TestCase):
         lcc = {"kind": "lcc", "ellipsoid": "GRS80", "lat_1": 49, "lat_2": 77, "lat_0": 49, "lon_0": -95}
         x, y = LambertConformalConic(49, 77, 49, -95).forward(-101.0, 48.2)
         cls.other = tiny_edition("bb", {**lcc, "west_km": x - 240, "north_km": y + 200}, 12, 12, lambda c, r: 0)
-        cls.chart = earth.joined_chart({"id": "t", "name": "T", "editions": ["aa", "bb"], "lat_cap": 49.5}, [cls.base, cls.other])
+        cls.cfg = {"id": "t", "name": "T", "editions": ["aa", "bb"]}
+        cls.chart = earth.joined_chart(cls.cfg, [cls.base, cls.other], 49.5)
 
     def test_rows_are_added_in_pairs_and_the_base_hexes_keep_their_places(self):
         chart, base = self.chart, self.base
@@ -416,6 +519,61 @@ class JoinTest(unittest.TestCase):
             self.assertEqual(chart.owner[i], -1)
             self.assertIn(chart.world["water"][i], (earth.OCEAN, earth.COAST))
 
+    def test_the_chart_is_its_first_editions(self):
+        chart = self.chart
+        self.assertEqual((chart.id, chart.group, chart.name), ("aa", "t", "T"))
+        step_x, step_y = SQRT3 * self.base.grid.radius, 1.5 * self.base.grid.radius
+        i = next(k for k, e in enumerate(chart.src["edition"]) if e == 0)
+        col, row = chart.grid.col_row(i)
+        bcol, brow = self.base.grid.col_row(chart.src["cell"][i])
+        self.assertAlmostEqual(chart.offset[0], (col - bcol) * step_x, places=3)
+        self.assertAlmostEqual(chart.offset[1], (row - brow) * step_y, places=3)
+        self.assertIn("projection", chart.world)  # an Albers lattice: the terrain art can find its geography
+        # Where its points are on the other edition's own map: exact at a node of the grid.
+        t = chart.to["bb"]
+        c, r = t["cols"] - 2, 1
+        want = self.other.frame.to_map(*chart.frame.to_lonlat(c * t["step"], r * t["step"]))
+        got = t["pts"][2 * (r * t["cols"] + c):2 * (r * t["cols"] + c) + 2]
+        self.assertAlmostEqual(got[0], want[0], delta=0.06)
+        self.assertAlmostEqual(got[1], want[1], delta=0.06)
+
+    def test_either_edition_can_be_the_one_whose_lattice_it_is(self):
+        # The other way round: the second edition's own lattice (a Lambert map, no cap), with the first joined to it.
+        chart = earth.joined_chart(self.cfg, [self.other, self.base])
+        self.assertEqual((chart.id, chart.group), ("bb", "t"))
+        self.assertEqual(chart.regions, {"bb": (0, 1), "aa": (1, 1)})
+        self.assertNotIn("projection", chart.world)
+        self.assertEqual(sorted(chart.to), ["aa"])
+        i = next(k for k, e in enumerate(chart.src["edition"]) if e == 0)
+        col, row = chart.grid.col_row(i)
+        bcol, brow = self.other.grid.col_row(chart.src["cell"][i])
+        add_cols, add_rows = col - bcol, row - brow
+        self.assertEqual(add_rows % 2, 0)
+        for k, owner in enumerate(self.other.world["owner"]):
+            c, r = self.other.grid.col_row(k)
+            n = chart.grid.index(c + add_cols, r + add_rows)
+            self.assertEqual((chart.owner[n], chart.src["edition"][n], chart.src["cell"][n]), (owner, 0, k))
+        # The first edition's land is found on it: the part of its map that the second's does not own.
+        lo, _ = chart.regions["aa"]
+        theirs = [n for n, o in enumerate(chart.owner) if o == lo]
+        self.assertGreater(len(theirs), 10)
+        for n in theirs:
+            self.assertEqual(chart.src["edition"][n], 1)
+            self.assertEqual(self.base.world["owner"][chart.src["cell"][n]], 0)
+
+    def test_the_scenes_of_a_set_of_charts(self):
+        both = [earth.joined_chart(self.cfg, [self.base, self.other], 49.5), earth.joined_chart(self.cfg, [self.other, self.base])]
+        alone = earth.own_chart(tiny_edition("cc", self.other.manifest["projection"], 3, 3, lambda c, r: 0))
+        self.assertEqual((alone.id, alone.group, alone.offset), ("cc", "cc", (0.0, 0.0)))
+        joined = earth.JOINED
+        earth.JOINED = [self.cfg]
+        try:
+            self.assertEqual(earth.scenes([*both, alone]), {"aa": ["aa", "cc"], "bb": ["bb", "cc"], "cc": ["cc", "aa"]})
+            # The menu's order may list a group's second edition first: the group's own first still stands for it.
+            self.assertEqual(earth.scenes([both[1], alone, both[0]])["cc"], ["cc", "aa"])
+        finally:
+            earth.JOINED = joined
+
 
 class HelpersTest(unittest.TestCase):
     def test_the_area_of_a_ring(self):
@@ -455,29 +613,44 @@ class HelpersTest(unittest.TestCase):
 
 
 class EarthPageTest(unittest.TestCase):
-    def test_earth_loads_no_editions_manifest(self):
-        # Every edition is on the page and none is "the" edition: the modules that read a manifest get a bare one.
+    def test_earths_address_opens_an_editions_page(self):
+        # Earth is no page of its own: ?map=earth is an edition's page, flown out to the whole map.
         loader = read("js", "app", "edition.js")
-        self.assertIn("export const edition = OPENS_ON_EARTH ? { contract: 3, ...EARTH, files: [] } : await loadJSON(", loader)
-        self.assertIn("export const EDITION_ID = OPENS_ON_EARTH ? EARTH.id :", loader)
+        self.assertIn("export const EDITION_ID = ids.includes(requested) ? requested : adopted ? adopted.id : DEFAULT_EDITION;", loader)
+        self.assertIn("export const ON_EARTH = OPENS_ON_EARTH && !adopted;", loader)
+        self.assertIn('export const edition = await loadJSON(new URL("edition.json", EDITION_URL));', loader)
         home = read("js", "app", "home.js")
         self.assertIn('new URLSearchParams(location.search).get("map") === EARTH.id', home)
-        # From Earth an edition is a page of its own again: its address drops ?map=.
+        boot = read("js", "boot.js")
+        self.assertNotIn("earth/", boot)
+        for gone in ("js/earth/main.js", "js/earth/details.js", "js/earth/minimap.js", "css/earth.css"):
+            self.assertFalse((WEB / gone).exists(), f"web/{gone}: the page of its own that Earth was")
+        main = read("js", "main.js")
+        self.assertIn('const { loadAround } = await import("./earth/around.js");', main)
+        self.assertIn("if (ON_EARTH && !userMoved) showEarth(", main)
+        # Another edition's own page drops ?map=: it opens on that edition's home view, or where a click named.
         m = re.search(r"export function editionUrl\(.*?\n\}", home, re.S)
         self.assertIn('target.searchParams.delete("map");', m.group(0))
 
-    def test_earth_compares_no_figures_across_editions(self):
-        # Local cards fetch figures for the selected place. The map and its controls don't compare editions.
-        for name in ("main.js", "render.js", "scene.js", "fog.js", "minimap.js"):
+    def test_the_page_draws_its_own_map_and_earth_only_what_is_around_it(self):
+        # The lenses, panels, reports and figures are the page's own, for its own edition. What draws the others
+        # reads none of them, so no figure of one edition is ever set beside another's.
+        for name in ("around.js", "render.js", "scene.js", "fog.js"):
             src = read("js", "earth", name)
             with self.subTest(file=name):
-                for part in ("ext/advisors", "ui/yieldReport", "ui/lenses", "ui/infoPanel", "ui/cityPanel", "ui/statePanel"):
+                for part in ("ext/advisors", "ui/yieldReport", "ui/lenses", "ui/infoPanel", "ui/cityPanel", "ui/statePanel", "app/edition"):
                     self.assertNotRegex(src, rf'from "[^"]*{part}', f"{name} reads {part}")
                 self.assertNotRegex(src, r"\.(gdp|median_income|unemployment|yields|jobs|growth)\b")
-        main = read("js", "earth", "main.js")
-        self.assertIn("yearOf(ed)", main)  # a city's population is shown with its year
-        self.assertIn("await placeFacts(ed, sel.kind, key)", main)
-        self.assertNotIn("editionUrl", main)
+        # A chart is drawn as terrain, whatever lens the page has on.
+        render = read("js", "earth", "render.js")
+        self.assertEqual(render.count("lens: null, showResources: false, edgeFog: false, labels,"), 2)
+        self.assertNotIn("lens:", render.replace("lens: null", ""))
+        # The page draws its own map as before where nothing else is in view, and hands it to Earth elsewhere.
+        main = read("js", "main.js")
+        self.assertIn("if (around && !around.pure(vp)) {", main)
+        self.assertIn("} else drawStatic(cctx, vp, w, { ...own, edgeFog: !around });", main)
+        # Another edition's land opens that edition's own page; it is never drawn with this page's figures.
+        self.assertIn("location.assign(farUrl(hit, mx, my));", main)
 
     def test_the_border_between_two_editions_is_a_national_border(self):
         world = read("js", "world.js")
@@ -490,10 +663,11 @@ class EarthPageTest(unittest.TestCase):
     def test_the_home_page_and_every_menu_lead_to_earth(self):
         ports = read("js", "ext", "ports", "index.js")
         self.assertIn("${editions.length > 1 ? earthTile(editions.length) : \"\"}${editions.map(tile).join(\"\")}", ports)
-        self.assertIn('href="${esc(new URL(earthUrl()).search)}"', ports)  # a link, so it opens in a new tab too
-        self.assertIn("const earth = !home && app.earth ? app.earth : null;", ports)
-        css = read("css", "ports.css")
-        self.assertIn("button.wv-tile {", css)
+        # A link, so it opens in a new tab too; over an edition a plain click flies that edition out instead.
+        self.assertIn('href="${esc(new URL(earthUrl(EDITION_ID)).search)}" data-act="earth"', ports)
+        self.assertIn("if (value === EARTH_VALUE) return showEarth();", ports)
+        self.assertIn("if (!app.showEarth()) location.assign(earthUrl(EDITION_ID));", ports)
+        self.assertNotIn("app.earth", ports)  # no page of Earth's own to tell apart from an edition's
 
     def test_the_view_rules_in_javascript(self):
         node = find_node()

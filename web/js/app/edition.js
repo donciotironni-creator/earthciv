@@ -5,21 +5,40 @@
 // the older data-default-country), then the index's default. All data addresses resolve from this module's own
 // address, so the dev pages under web/dev/ load the same files as the site.
 //
-// Earth (?map=earth, js/earth/) shows every edition at once and is none of them. The engine's modules that read a
-// manifest find a bare one there, so each falls back to its neutral wording and defaults, and nothing is fetched.
+// Earth's address (?map=earth) is an edition's page too: every edition's page has the rest of the world around its
+// map (js/earth/around.js), and that address opens one on the whole of it. Which edition: the one the address names
+// (?map=earth&country=ca), else the default. A link to a place on the page Earth once was (?map=earth#city=ca.ca-535)
+// becomes that edition's own address.
 
 import { DATA_URL, DEFAULT_EDITION, EDITIONS, loadJSON } from "./edition-index.js";
-import { EARTH, OPENS_ON_EARTH } from "./home.js";
+import { OPENS_ON_EARTH } from "./home.js";
+import { adoptEarthLink } from "./urlstate.js";
 
 export { DATA_URL, DEFAULT_EDITION, EDITIONS };
 const ids = EDITIONS.map((e) => e.id);
 const requested = typeof location !== "undefined" ? new URLSearchParams(location.search).get("country") : null;
-/** The id of the edition on this page ("earth" on Earth, which is not one). */
-export const EDITION_ID = OPENS_ON_EARTH ? EARTH.id : ids.includes(requested) ? requested : DEFAULT_EDITION;
+
+const adopted = OPENS_ON_EARTH && !ids.includes(requested) ? adoptEarthLink(location.hash, ids) : null;
+if (adopted) {
+  const target = new URL(location.href);
+  target.searchParams.delete("map");
+  target.searchParams.set("country", adopted.id);
+  target.hash = adopted.hash;
+  try {
+    history.replaceState(history.state, "", target.href);
+  } catch {
+    /* some sandboxes forbid history writes */
+  }
+}
+
+/** The id of the edition on this page. */
+export const EDITION_ID = ids.includes(requested) ? requested : adopted ? adopted.id : DEFAULT_EDITION;
+/** True when this page load is Earth's: the edition's page, flown out to the whole map. */
+export const ON_EARTH = OPENS_ON_EARTH && !adopted;
 /** Where this edition's data files live. */
 export const EDITION_URL = new URL(`${EDITION_ID}/`, DATA_URL);
 /** The edition's manifest (web/data/<id>/edition.json). */
-export const edition = OPENS_ON_EARTH ? { contract: 3, ...EARTH, files: [] } : await loadJSON(new URL("edition.json", EDITION_URL));
+export const edition = await loadJSON(new URL("edition.json", EDITION_URL));
 /** The edition's text pack (its manifest's `text` file): {key: text}. Read through app/text.js. */
 export const TEXT = edition.text ? await loadJSON(new URL(edition.text, EDITION_URL)) : {};
 

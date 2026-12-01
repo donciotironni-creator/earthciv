@@ -10,7 +10,7 @@
   const S = (window.__snap = window.__snap || {});
   const EAGER = ["infrastructure", "military", "wonders", "trade"];
   const ZOOMS = [1, 2, 3.5]; // log2(scale / home scale): about mid, near and close detail on a 25 km grid
-  const PHONE_VIEWS = ["home", "lens-first", "city-largest", "advisor-economy", "cityview-largest"];
+  const PHONE_VIEWS = ["home", "earth", "lens-first", "city-largest", "advisor-economy", "cityview-largest"];
 
   // --- quiet detection: animation frames and fetches still outstanding -----------------------------------------
   // Installed before the app's scripts run (the runner adds this file as an init script), so the app's own
@@ -79,16 +79,16 @@
   // The harness's own waits use the page's original timer, so they are not counted as activity.
   const sleep = (win, ms) => new Promise((r) => (win.__snapActivity?.rawSetTimeout || win.setTimeout)(r, ms));
 
-  /** Resolves with window.__app once the map, the extensions and the eager map-layer files are in. */
+  /** Resolves with window.__app once the map, the extensions, the eager map-layer files and Earth around the map
+   * (js/earth/; a site from before it has no `earthState`) are in. */
   S.ready = async function (win, timeoutMs = 45000) {
     const t0 = win.performance.now();
     for (;;) {
       const doc = win.document, app = win.__app;
       const err = doc.querySelector("#loading.error");
       if (err) throw new Error(err.textContent);
-      // Earth (js/earth/) has no data files of an edition's kind: it is ready once its top row is in.
-      if (app && app.earth && app.extensions && !doc.getElementById("loading")) return app;
-      if (app && app.extensions && !doc.getElementById("loading") && EAGER.every((n) => app.data?.[n] !== undefined)) return app;
+      if (app && app.extensions && !doc.getElementById("loading") && EAGER.every((n) => app.data?.[n] !== undefined)
+        && app.earthState !== "loading") return app;
       if (win.performance.now() - t0 > timeoutMs) throw new Error("the app did not become ready");
       await sleep(win, 50);
     }
@@ -124,13 +124,13 @@
   /** The views to record for the edition open in `win`, chosen from its data so the list follows the data. */
   S.views = async function (win) {
     const app = await S.ready(win);
-    if (app.earth) return earthViews(app);
     const doc = win.document, d = app.data;
     const cities = d.cities || [], states = Array.isArray(d.states) ? d.states : [];
     const views = [];
     const add = (id, o = {}) => views.push({ id, hash: "", viewport: "desktop", steps: [], ...o });
 
     add("home");
+    for (const v of earthViews(app)) add(v.id, v);
     const places = [cities[0], cities[Math.min(9, cities.length - 1)], cities[Math.min(49, cities.length - 1)]];
     places.forEach((c, k) => {
       if (!c) return;
@@ -192,53 +192,50 @@
     return views;
   };
 
-  // Earth (?map=earth): every edition on one map. The views follow the scene the page built, so a new edition is
-  // recorded without editing this list: the opening view, each edition (framed, its largest city, that city's
-  // region), the place where two joined editions' cities are closest, a country without an edition near a chart and
-  // one far off, help, a search, the world view opened over it, and three views at phone size.
+  // Earth around the edition's map (js/earth/around.js; none on a site without it). The views follow the scene the
+  // page built, so a new edition is recorded without editing this list: Earth itself (the whole map), each other
+  // edition framed, the place where a city of this edition and one of an edition joined to it are closest (the
+  // border, close up), the pointer over that other edition's city (its tooltip and its outline), and a country
+  // without an edition picked (its card).
   function earthViews(app) {
-    const scene = app.scene;
+    const earth = app.earth;
+    if (!earth) return [];
+    const scene = earth.scene, [ox, oy] = earth.origin;
     const views = [];
-    const add = (id, o = {}) => views.push({ id, hash: "", viewport: "desktop", steps: [], ...o });
-    add("home");
-    for (const ed of scene.editions) {
-      add(`nation-${ed.id}`, { hash: `#nation=${encodeURIComponent(ed.id)}`, note: ed.name });
-      const city = ed.cities[0];
-      if (!city) continue;
-      add(`city-${ed.id}`, { hash: `#city=${encodeURIComponent(city.ref)}`, note: city.name });
-      const region = city.chart.w.raw.states[city.chart.w.raw.owner[city.cell]];
-      if (region) add(`region-${ed.id}`, { hash: `#state=${encodeURIComponent(`${ed.id}.${region.abbr}`)}`, note: region.name });
-    }
-    const place = (c) => [c.chart.x + c.chart.w.grid.cx(c.cell), c.chart.y + c.chart.w.grid.cy(c.cell)];
-    for (const chart of scene.charts) {
+    const add = (id, o = {}) => views.push({ id, ...o });
+    // A scene city's place in the page's own km.
+    const place = (c) => [c.chart.x + c.chart.w.grid.cx(c.cell) - ox, c.chart.y + c.chart.w.grid.cy(c.cell) - oy];
+    add("earth", { steps: [{ do: "earth" }] });
+    const own = (app.data.cities || []).filter((c) => c.cell != null).slice(0, 60);
+    for (const ed of earth.others) {
+      add(`earth-${ed.id}`, { steps: [{ do: "frame", box: [ed.box[0] - ox, ed.box[1] - oy, ed.box[2] - ox, ed.box[3] - oy] }], note: ed.name });
+      if (ed.chart !== scene.home) continue;
       let best = null;
-      for (const a of chart.editions) {
-        for (const b of chart.editions) {
-          if (a.id >= b.id) continue;
-          for (const ca of a.cities.slice(0, 40)) {
-            for (const cb of b.cities.slice(0, 40)) {
-              const [ax, ay] = place(ca), [bx, by] = place(cb);
-              const d = Math.hypot(ax - bx, ay - by);
-              if (!best || d < best.d) best = { d, x: (ax + bx) / 2, y: (ay + by) / 2, note: `${ca.name} and ${cb.name}` };
-            }
-          }
+      for (const a of own) {
+        const ax = app.w.grid.cx(a.cell), ay = app.w.grid.cy(a.cell);
+        for (const b of ed.cities.slice(0, 60)) {
+          const [bx, by] = place(b);
+          const d = Math.hypot(ax - bx, ay - by);
+          if (!best || d < best.d) best = { d, x: (ax + bx) / 2, y: (ay + by) / 2, at: [bx, by], note: `${a.name} and ${b.name}` };
         }
       }
-      if (best) add(`border-${chart.id}`, { hash: `#at=${Math.round(best.x)},${Math.round(best.y)},4`, note: best.note });
+      if (!best) continue;
+      const hash = `#at=${Math.round(best.x)},${Math.round(best.y)},3`;
+      add(`earth-border-${ed.id}`, { hash, note: best.note });
+      add(`earth-hover-${ed.id}`, { hash, steps: [{ do: "point", at: best.at }], note: best.note });
     }
+    // The near land with the longest outline: a country large enough to see, and to pick.
     const isEdition = (iso) => scene.editionById.has(String(iso).toLowerCase());
-    // The near land with the longest outline: a country large enough to see.
-    const near = scene.charts.flatMap((c) => c.near).filter((p) => !isEdition(p.id)).sort((a, b) => b.pts.length - a.pts.length)[0];
-    if (near) add("land-near", { hash: `#land=${encodeURIComponent(near.id)}`, note: scene.countries[near.id] });
-    const far = scene.far.country.find((iso) => !isEdition(iso) && iso !== near?.id);
-    if (far) add("land-far", { hash: `#land=${encodeURIComponent(far)}`, note: scene.countries[far] });
-    add("help", { steps: [{ do: "help" }] });
-    const first = scene.editions[0]?.cities[0];
-    if (first) add("search", { steps: [{ do: "search", q: first.name.slice(0, 3) }] });
-    add("world", { steps: [{ do: "click", sel: "#btn-ports" }] });
-    for (const id of ["home", `city-${scene.editions[0]?.id}`, `nation-${scene.editions.at(-1)?.id}`]) {
-      const base = views.find((v) => v.id === id);
-      if (base) views.push({ ...base, id: `phone-${id}`, viewport: "phone" });
+    const near = scene.home.near.filter((p) => !isEdition(p.id)).sort((a, b) => b.pts.length - a.pts.length)[0];
+    if (near) {
+      const b = near.box;
+      // A point inside it: the middle of its box, or failing that one of its corners' neighbours.
+      const inside = [[(b[0] + b[2]) / 2, (b[1] + b[3]) / 2], [near.pts[0], near.pts[1]]]
+        .map(([x, y]) => [x - ox, y - oy]).find(([x, y]) => earth.pick(x, y)?.land?.id === near.id);
+      if (inside) {
+        add("earth-land", { steps: [{ do: "frame", box: [b[0] - ox, b[1] - oy, b[2] - ox, b[3] - oy] }, { do: "point", at: inside, click: true }],
+          note: scene.countries[near.id] });
+      }
     }
     return views;
   }
@@ -273,6 +270,22 @@
         if (app.mode !== "city") {
           app.selectCity(s.id, { fly: false });
           app.setMode("city", { id: s.id });
+        }
+      } else if (s.do === "earth") {
+        if (!app.showEarth(0)) throw new Error("no Earth around this map");
+      } else if (s.do === "frame") {
+        app.fitBounds(...s.box, { ms: 0 });
+      } else if (s.do === "point") {
+        // The pointer over a place of the map (the page's km), as a mouse would be; with `click`, a click on it.
+        await S.idle(win);
+        const [x, y] = app.cam.toScreen(...s.at);
+        const canvas = doc.getElementById("map");
+        const ev = (type) => canvas.dispatchEvent(new win.PointerEvent(type, { clientX: x, clientY: y, pointerId: 1, pointerType: "mouse", bubbles: true }));
+        ev("pointermove");
+        if (s.click) {
+          ev("pointerdown");
+          ev("pointerup");
+          await sleep(win, 400); // a click acts once it is known not to be half of a double click
         }
       } else if (s.do === "click") {
         const el = doc.querySelector(s.sel);

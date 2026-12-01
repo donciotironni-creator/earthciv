@@ -1,26 +1,23 @@
-// Draws Earth (docs/EARTH.md). From the bottom up:
+// Paints Earth around an edition's own map (docs/EARTH.md). From the bottom up:
 //   1. the sea, and the far lands: the world beyond the charts, as coarse hexes;
 //   2. the near lands: the outlines of the lands around each chart, cut by the chart's fog (fog.js);
 //   3. the charts: each drawn by the engine's own map renderer (render/map.js drawStatic, the same terrain art, rivers,
 //      borders and region names as an edition), cut by its fog, so its hexes fade out away from the editions' land;
-//   4. the editions' names, while they are small on screen.
-// Those four are painted into an offscreen cache covering the view plus a margin: a pan blits it, a zoom blits it
-// scaled and repaints once the camera settles (as main.js does for an edition). Every frame then adds the hover and
-// selection marks and the city banners (render/banners.js), chart by chart.
-import { drawBanners } from "../render/banners.js";
-import { drawOverlay, drawStatic, hexPath, isAnimating } from "../render/map.js";
+//   4. the page's own map (`own`), drawn by the page over the hexes of its chart that are that map's, through the
+//      same fog;
+//   5. the editions' names, while they are small on screen.
+// The page (main.js, through around.js) paints all of it into the cache its own map used to fill alone.
+import { drawStatic } from "../render/map.js";
 import { LABEL_FONT } from "../world.js";
 import { chartFog } from "./fog.js";
 
-const CACHE_MARGIN = 160; // css px of map painted beyond each edge of the view
-const PAN_LEAD = 0.6;
 const SEA = "#0a2036";
 const FAR_RGB = "74, 99, 124";
 const NEAR_FILL = "#465a6d";
 const NEAR_EDGE = "rgba(176, 198, 218, 0.4)";
-/** The hex radius the banners' zoom steps are worked out for, whatever a chart's own (render/banners.js). */
-const BANNER_RADIUS_KM = 25;
-const THUMB_BELOW_RPX = 0.9; // css px of hex radius under which a chart is painted from its thumbnail
+const DIM_RGB = "13, 26, 43"; // the wash over the other editions' hexes while the page's own map wears a lens
+/** css px of hex radius under which a chart is painted from its thumbnail. */
+export const THUMB_BELOW_RPX = 0.9;
 /** An edition narrower than this on screen (css px) carries its name, and only its capital's banner. */
 export const NAME_UNTIL_PX = 420;
 const FAR_PICTURE_PX = 9; // device px to a far hex in the picture of them all (paintFar)
@@ -28,9 +25,13 @@ const FAR_PICTURE_PX = 9; // device px to a far hex in the picture of them all (
 const overlaps = (vp, x, y, w, h) => x < vp.x1 && x + w > vp.x0 && y < vp.y1 && y + h > vp.y0;
 
 /**
- * The painter of the static layers: paint(ctx, vp, opts) fills ctx's whole canvas with the view `vp`
- * ({x0, y0, x1, y1} in plane km, `s` css px per km, `dpr`, `cssW`, `cssH`). opts.labels = false leaves out every
- * name (the minimap). `fogs` gives each chart's fog.
+ * The painter: paint(ctx, vp, opts) fills ctx's whole canvas with the view `vp` ({x0, y0, x1, y1} in plane km, `s`
+ * css px per km, `dpr`, `cssW`, `cssH`). opts.labels = false leaves out every name (the minimap). opts.own(sx, small)
+ * draws the page's own map on a cleared canvas of the same size and view (small: its hexes are under a pixel, a
+ * picture of them will do); without it the page's chart is painted like any other. opts.nameStrength(edition) → 0…1
+ * holds an edition's name back. opts.dim (0…1) sinks the charts' hexes into the sea's colour by that much: the page
+ * sets it while its own map shows a lens, whose colours the other editions' terrain must not be read as.
+ * `fogs` gives each chart's fog.
  */
 export function createPainter(scene) {
   const fogs = new Map(scene.charts.map((chart) => [chart, chartFog(chart)]));
@@ -181,15 +182,15 @@ export function createPainter(scene) {
   }
 
   // An edition's name across its land, in the region names' lettering, while the edition is small on screen. Once
-  // its regions' own names are readable it has faded out.
-  function paintNames(ctx, vp) {
+  // its regions' own names are readable it has faded out. strength(edition) → 0…1 holds a name back further.
+  function paintNames(ctx, vp, strength = null) {
     ctx.setTransform(vp.dpr, 0, 0, vp.dpr, 0, 0);
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
     ctx.lineJoin = "round";
     for (const ed of scene.editions) {
       const wide = (ed.box[2] - ed.box[0]) * vp.s;
-      const alpha = 1 - Math.min(1, Math.max(0, (wide - NAME_UNTIL_PX + 90) / 260));
+      const alpha = (1 - Math.min(1, Math.max(0, (wide - NAME_UNTIL_PX + 90) / 260))) * (strength ? strength(ed) : 1);
       if (alpha < 0.03 || wide < 46) continue;
       const text = ed.name.toUpperCase();
       const px = Math.max(10, Math.min(30, (wide * 0.92) / (text.length * 1.08)));
@@ -208,7 +209,7 @@ export function createPainter(scene) {
     }
   }
 
-  function paint(ctx, vp, { labels = true, timings = null } = {}) {
+  function paint(ctx, vp, { labels = true, names = labels, nameStrength = null, own = null, dim = 0, timings = null } = {}) {
     let mark = timings ? performance.now() : 0;
     const lap = (name) => {
       if (!timings) return;
@@ -219,15 +220,58 @@ export function createPainter(scene) {
     pixels(ctx);
     ctx.globalCompositeOperation = "source-over";
     ctx.globalAlpha = 1;
+    const scratch = scratchFor(ctx.canvas);
+    const sx = scratch.getContext("2d");
+    const layer = () => {
+      pixels(ctx);
+      ctx.drawImage(scratch, 0, 0);
+    };
+    const clear = () => {
+      pixels(sx);
+      sx.globalCompositeOperation = "source-over";
+      sx.globalAlpha = 1;
+      sx.clearRect(0, 0, scratch.width, scratch.height);
+    };
+    // What a canvas holds loses most of its colour, then sinks towards the sea's: terrain that steps back.
+    const wash = (c) => {
+      if (!(dim > 0)) return;
+      pixels(c);
+      c.globalCompositeOperation = "saturation";
+      c.globalAlpha = Math.min(1, dim * 1.6);
+      c.fillStyle = "#808080";
+      c.fillRect(0, 0, c.canvas.width, c.canvas.height);
+      c.globalAlpha = 1;
+      c.globalCompositeOperation = "source-atop";
+      c.fillStyle = `rgba(${DIM_RGB}, ${dim})`;
+      c.fillRect(0, 0, c.canvas.width, c.canvas.height);
+      c.globalCompositeOperation = "source-over";
+    };
+    // The page's own map, over its chart's hexes and through the same fog.
+    const ownLayer = (chart, small) => {
+      clear();
+      own(sx, small);
+      lap("own");
+      cut(sx, vp, fogs.get(chart), fogs.get(chart).hex);
+      layer();
+      lap("layer");
+    };
+    const mine = own ? scene.home : null;
     // Deep inside a chart, where its hexes show at full strength over the whole view, there is nothing else to
     // paint: the engine's renderer draws straight onto the target, as on an edition's page.
     const inside = scene.charts.find((chart) => fogs.get(chart).solid(vp.x0, vp.y0, vp.x1, vp.y1) && chart.w.grid.R * vp.s >= THUMB_BELOW_RPX);
     if (inside) {
-      drawStatic(ctx, { ...vp, x0: vp.x0 - inside.x, y0: vp.y0 - inside.y, x1: vp.x1 - inside.x, y1: vp.y1 - inside.y }, inside.w, {
-        lens: null, showResources: false, edgeFog: false, labels,
-      });
-      lap(`hexes:${inside.id}`);
-      if (labels) paintNames(ctx, vp);
+      if (inside !== mine || mine.src) {
+        drawStatic(ctx, { ...vp, x0: vp.x0 - inside.x, y0: vp.y0 - inside.y, x1: vp.x1 - inside.x, y1: vp.y1 - inside.y }, inside.w, {
+          lens: null, showResources: false, edgeFog: false, labels,
+        });
+        wash(ctx);
+        lap(`hexes:${inside.id}`);
+      } else {
+        ctx.fillStyle = SEA;
+        ctx.fillRect(0, 0, ctx.canvas.width, ctx.canvas.height);
+      }
+      if (inside === mine) ownLayer(mine, false);
+      if (names) paintNames(ctx, vp, nameStrength);
       pixels(ctx);
       return;
     }
@@ -235,12 +279,6 @@ export function createPainter(scene) {
     ctx.fillRect(0, 0, ctx.canvas.width, ctx.canvas.height);
     paintFar(ctx, vp);
     lap("far");
-    const scratch = scratchFor(ctx.canvas);
-    const sx = scratch.getContext("2d");
-    const layer = () => {
-      pixels(ctx);
-      ctx.drawImage(scratch, 0, 0);
-    };
     for (const chart of scene.charts) {
       const fog = fogs.get(chart);
       if (!chart.near.length || !overlaps(vp, fog.x, fog.y, fog.w, fog.h)) continue;
@@ -256,287 +294,45 @@ export function createPainter(scene) {
     }
     for (const chart of scene.charts) {
       if (!overlaps(vp, chart.x, chart.y, chart.width, chart.height)) continue;
-      sx.globalCompositeOperation = "source-over";
-      sx.globalAlpha = 1;
       const { grid } = chart.w;
-      if (grid.R * vp.s < THUMB_BELOW_RPX) {
-        pixels(sx);
-        sx.clearRect(0, 0, scratch.width, scratch.height);
-        plane(sx, vp);
-        sx.imageSmoothingEnabled = true;
-        // Odd rows sit half a hex to the right: the picture is set a quarter of a hex over, between the two.
-        sx.drawImage(thumbOf(chart), chart.x - grid.W / 4, chart.y - grid.H / 2, grid.cols * grid.W, grid.rows * grid.H);
-      } else {
-        drawStatic(sx, { ...vp, x0: vp.x0 - chart.x, y0: vp.y0 - chart.y, x1: vp.x1 - chart.x, y1: vp.y1 - chart.y }, chart.w, {
-          lens: null, showResources: false, edgeFog: false, labels,
-        });
+      const small = grid.R * vp.s < THUMB_BELOW_RPX;
+      // A chart that is nothing but the page's own map is the page's to draw.
+      if (chart !== mine || mine.src) {
+        clear();
+        if (small) {
+          plane(sx, vp);
+          sx.imageSmoothingEnabled = true;
+          drawThumb(sx, chart, thumbOf(chart));
+        } else {
+          drawStatic(sx, { ...vp, x0: vp.x0 - chart.x, y0: vp.y0 - chart.y, x1: vp.x1 - chart.x, y1: vp.y1 - chart.y }, chart.w, {
+            lens: null, showResources: false, edgeFog: false, labels,
+          });
+        }
+        wash(sx);
+        lap(`hexes:${chart.id}`);
+        cut(sx, vp, fogs.get(chart), fogs.get(chart).hex);
+        lap("cut");
+        layer();
+        lap("layer");
       }
-      lap(`hexes:${chart.id}`);
-      cut(sx, vp, fogs.get(chart), fogs.get(chart).hex);
-      lap("cut");
-      layer();
-      lap("layer");
+      if (chart === mine) ownLayer(chart, small);
     }
-    if (labels) paintNames(ctx, vp);
+    if (names) paintNames(ctx, vp, nameStrength);
     pixels(ctx);
     lap("names");
   }
 
-  return { paint, fogs, strength: (chart, x, y, layer) => fogs.get(chart).strength(x, y, layer) };
+  return {
+    paint, fogs, plane, drawThumb,
+    strength: (chart, x, y, layer) => fogs.get(chart).strength(x, y, layer),
+  };
 }
 
 /**
- * The map on screen. `state`: {hover: {chart, cell} | null, sel: the selection (main.js), bannerBounds}. draw() paints
- * a frame and returns nothing; `hits` are the banners drawn in it ({x, y, w, h, city} in css px).
+ * A picture of a lattice, a pixel to a hex, drawn where the hexes are (ctx in plane km). Odd rows sit half a hex to
+ * the right: the picture is set a quarter of a hex over, between the two.
  */
-export function createRenderer({ canvas, scene, cam, state, painter }) {
-  const ctx = canvas.getContext("2d");
-  const cache = { cv: document.createElement("canvas"), vp: null, key: null };
-  const cctx = cache.cv.getContext("2d");
-  const perf = { static: [], frame: [] };
-  let dpr = 1;
-  let hits = [];
-  let selectionDrawn = null;
-
-  const record = (list, ms) => {
-    list.push(ms);
-    if (list.length > 60) list.shift();
-  };
-  const cacheKey = () => `${dpr}|${cam.w}x${cam.h}`;
-
-  function renderStatic(lead) {
-    const t0 = performance.now();
-    const s = cam.scale;
-    const v = cam.view();
-    const m = CACHE_MARGIN / s;
-    const ox = lead ? lead[0] * PAN_LEAD * m : 0, oy = lead ? lead[1] * PAN_LEAD * m : 0;
-    const vp = {
-      x0: v.x0 - m + ox, y0: v.y0 - m + oy, x1: v.x1 + m + ox, y1: v.y1 + m + oy, s, dpr,
-      cssW: cam.w + 2 * CACHE_MARGIN, cssH: cam.h + 2 * CACHE_MARGIN,
-    };
-    const W = Math.ceil(vp.cssW * dpr), H = Math.ceil(vp.cssH * dpr);
-    if (cache.cv.width !== W || cache.cv.height !== H) {
-      cache.cv.width = W;
-      cache.cv.height = H;
-    }
-    perf.stages = {};
-    painter.paint(cctx, vp, { timings: perf.stages });
-    cache.vp = vp;
-    cache.key = cacheKey();
-    record(perf.static, performance.now() - t0);
-  }
-
-  // The chart's own camera: the same view, in the chart's km.
-  const chartCam = (chart) => ({
-    scale: cam.scale, w: cam.w, h: cam.h,
-    toScreen: (x, y) => cam.toScreen(x + chart.x, y + chart.y),
-  });
-  const toChart = (chart) => {
-    const s = cam.scale;
-    ctx.setTransform(dpr * s, 0, 0, dpr * s, dpr * (cam.w / 2 - (cam.x - chart.x) * s), dpr * (cam.h / 2 - (cam.y - chart.y) * s));
-  };
-  const toPlane = () => {
-    const s = cam.scale;
-    ctx.setTransform(dpr * s, 0, 0, dpr * s, dpr * (cam.w / 2 - cam.x * s), dpr * (cam.h / 2 - cam.y * s));
-  };
-
-  /** The state the engine's overlay and banners read, for one chart. */
-  function chartState(chart) {
-    const sel = state.sel;
-    return {
-      selectedState: sel?.kind === "region" && sel.chart === chart ? sel.index : null,
-      selectedCity: sel?.kind === "city" && sel.city.chart === chart ? sel.city : null,
-      hoverCell: state.hover?.chart === chart ? state.hover.cell : -1,
-    };
-  }
-
-  // A picked edition: its outer border in a soft gold line, every hex edge between its land and anything else but
-  // the lakes inside it (water whose every shore is the edition's own: Lake Winnipeg, not Lake Ontario).
-  const frontiers = new Map(); // edition → Path2D in its chart's km
-  function frontierOf(ed) {
-    let path = frontiers.get(ed);
-    if (path) return path;
-    path = new Path2D();
-    const { grid, water } = ed.chart.w, owner = ed.chart.w.raw.owner;
-    const [lo, count] = ed.regions;
-    const mine = (i) => owner[i] >= lo && owner[i] < lo + count;
-    // 1: water enclosed by the edition's land, 2: any other water already looked at.
-    const lake = new Uint8Array(grid.size);
-    for (let start = 0; start < grid.size; start++) {
-      if (lake[start] || !water[start] || owner[start] >= 0) continue;
-      const body = [start];
-      let enclosed = true;
-      lake[start] = 2;
-      for (let k = 0; k < body.length; k++) {
-        for (let d = 0; d < 6; d++) {
-          const j = grid.neighbour(body[k], d);
-          if (j < 0) enclosed = false; // it runs off the chart
-          else if (water[j] && owner[j] < 0) {
-            if (!lake[j]) {
-              lake[j] = 2;
-              body.push(j);
-            }
-          } else if (!mine(j)) enclosed = false; // another country's shore
-        }
-      }
-      if (enclosed) for (const i of body) lake[i] = 1;
-    }
-    for (let i = 0; i < grid.size; i++) {
-      if (!mine(i)) continue;
-      const x = grid.cx(i), y = grid.cy(i);
-      for (let d = 0; d < 6; d++) {
-        const j = grid.neighbour(i, d);
-        if (j >= 0 && (mine(j) || lake[j] === 1)) continue;
-        const a = grid.corners[d], b = grid.corners[(d + 1) % 6];
-        path.moveTo(x + a[0], y + a[1]);
-        path.lineTo(x + b[0], y + b[1]);
-      }
-    }
-    frontiers.set(ed, path);
-    return path;
-  }
-  function drawNation(ed) {
-    const s = cam.scale;
-    toChart(ed.chart);
-    const path = frontierOf(ed);
-    ctx.lineJoin = "round";
-    ctx.lineCap = "round";
-    ctx.strokeStyle = "rgba(255, 206, 100, 0.28)";
-    ctx.lineWidth = 7 / s;
-    ctx.stroke(path);
-    ctx.strokeStyle = "rgba(255, 236, 170, 0.95)";
-    ctx.lineWidth = 1.8 / s;
-    ctx.stroke(path);
-  }
-
-  // A picked country without an edition: its far hexes and the outlines near the charts, in gold.
-  function drawLand(id) {
-    const s = cam.scale;
-    const v = cam.view();
-    toPlane();
-    const { grid, at, country } = scene.far;
-    const { r0, r1, c0, c1 } = grid.range(v.x0, v.y0, v.x1, v.y1);
-    const path = new Path2D();
-    for (let r = r0; r <= r1; r++) {
-      for (let c = c0; c <= c1; c++) {
-        const cell = r * grid.cols + c;
-        const k = at.get(cell);
-        if (k == null || country[k] !== id) continue;
-        const x = grid.cx(cell), y = grid.cy(cell);
-        path.moveTo(x + grid.corners[0][0], y + grid.corners[0][1]);
-        for (let d = 1; d < 6; d++) path.lineTo(x + grid.corners[d][0], y + grid.corners[d][1]);
-        path.closePath();
-      }
-    }
-    ctx.fillStyle = "rgba(236, 208, 142, 0.34)";
-    ctx.fill(path);
-    const outline = new Path2D();
-    for (const chart of scene.charts) {
-      for (const piece of chart.near) {
-        if (piece.id !== id) continue;
-        const b = piece.box;
-        if (b[0] > v.x1 || b[2] < v.x0 || b[1] > v.y1 || b[3] < v.y0) continue;
-        outline.moveTo(piece.pts[0], piece.pts[1]);
-        for (let i = 2; i < piece.pts.length; i += 2) outline.lineTo(piece.pts[i], piece.pts[i + 1]);
-        outline.closePath();
-      }
-    }
-    ctx.fillStyle = "rgba(236, 208, 142, 0.16)";
-    ctx.fill(outline);
-    ctx.lineJoin = "round";
-    ctx.strokeStyle = "rgba(255, 233, 168, 0.9)";
-    ctx.lineWidth = 1.6 / s;
-    ctx.stroke(outline);
-  }
-
-  // How many banners a chart may show besides its capitals': none while its editions are small enough on screen to
-  // carry their names (paintNames), then about one per three plate-sized patches of their land in view, so a country
-  // is never buried under its cities' plates.
-  function bannerBudget(chart) {
-    const unit = BANNER_RADIUS_KM * cam.scale < 8 ? 170 * 50 : 320 * 90;
-    let area = 0, widest = 0;
-    for (const ed of chart.editions) {
-      const [x0, y0] = cam.toScreen(ed.box[0], ed.box[1]);
-      const [x1, y1] = cam.toScreen(ed.box[2], ed.box[3]);
-      widest = Math.max(widest, x1 - x0);
-      area += Math.max(0, Math.min(cam.w, x1) - Math.max(0, x0)) * Math.max(0, Math.min(cam.h, y1) - Math.max(0, y0));
-    }
-    // Two editions' boxes overlap along their border: together they never count for more than the screen.
-    area = Math.min(area, cam.w * cam.h);
-    return widest < NAME_UNTIL_PX ? 0 : Math.max(1, Math.round((area / unit) * 0.36));
-  }
-
-  function draw(moving, gestureZoom = false) {
-    const t0 = performance.now();
-    const v = cam.view();
-    const c = cache.vp;
-    const sameKey = c && cache.key === cacheKey();
-    const covers = sameKey && v.x0 >= c.x0 && v.y0 >= c.y0 && v.x1 <= c.x1 && v.y1 <= c.y1;
-    const ratio = c ? cam.scale / c.s : 1;
-    const settling = moving || gestureZoom;
-    if (!covers || (!settling && Math.abs(ratio - 1) > 1e-3) || ratio > 2) {
-      const pan = sameKey && cam.scale === c.s && !gestureZoom
-        ? [v.x0 < c.x0 ? -1 : v.x1 > c.x1 ? 1 : 0, v.y0 < c.y0 ? -1 : v.y1 > c.y1 ? 1 : 0] : null;
-      renderStatic(pan);
-    }
-    const vp = cache.vp;
-    const k = cam.scale / vp.s;
-    ctx.setTransform(1, 0, 0, 1, 0, 0);
-    ctx.fillStyle = SEA;
-    ctx.fillRect(0, 0, canvas.width, canvas.height);
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    ctx.imageSmoothingEnabled = true;
-    const [dx, dy] = cam.toScreen(vp.x0, vp.y0);
-    ctx.drawImage(cache.cv, dx, dy, vp.cssW * k, vp.cssH * k);
-
-    // Marks: the picked region or city through the engine's overlay (one chart at a time: its border animation
-    // keeps one clock), the hex under the pointer on any other chart, and a picked country without an edition.
-    const sel = state.sel;
-    const selChart = sel?.kind === "region" ? sel.chart : sel?.kind === "city" ? sel.city.chart : null;
-    selectionDrawn = null;
-    if (selChart) {
-      toChart(selChart);
-      selectionDrawn = chartState(selChart);
-      drawOverlay(ctx, cam, selChart.w, selectionDrawn);
-    }
-    if (sel?.kind === "land") drawLand(sel.id);
-    if (sel?.kind === "nation") drawNation(sel.edition);
-    if (state.hover && state.hover.chart !== selChart && state.hover.cell >= 0) {
-      toChart(state.hover.chart);
-      hexPath(ctx, state.hover.chart.w.grid, state.hover.cell);
-      ctx.strokeStyle = "rgba(255,240,200,.9)";
-      ctx.lineWidth = 2 / cam.scale;
-      ctx.stroke();
-    }
-
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    hits = [];
-    for (const chart of scene.charts) {
-      const [x0, y0] = cam.toScreen(chart.x, chart.y);
-      const [x1, y1] = cam.toScreen(chart.x + chart.width, chart.y + chart.height);
-      if (x1 < -200 || y1 < -100 || x0 > cam.w + 200 || y0 > cam.h + 100) continue;
-      const local = {
-        ...chartState(chart), cities: chart.cities, bannerBounds: state.bannerBounds, bannerAlways: chart.capitals,
-        bannerRadius: BANNER_RADIUS_KM, bannerBudget: bannerBudget(chart),
-      };
-      for (const hit of drawBanners(ctx, chartCam(chart), chart.w, local, null, null)) hits.push(hit);
-    }
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    record(perf.frame, performance.now() - t0);
-  }
-
-  return {
-    draw,
-    resize(width, height, ratio) {
-      dpr = ratio;
-      canvas.width = Math.round(width * dpr);
-      canvas.height = Math.round(height * dpr);
-    },
-    invalidate() { cache.key = null; },
-    /** True while the picked region's border still pulses (render/map.js), so the frame loop keeps running. */
-    animating: () => !!selectionDrawn && isAnimating(selectionDrawn),
-    get hits() { return hits; },
-    get dpr() { return dpr; },
-    perf,
-  };
+export function drawThumb(ctx, chart, picture, dx = 0, dy = 0) {
+  const { grid } = chart.w;
+  ctx.drawImage(picture, chart.x + dx - grid.W / 4, chart.y + dy - grid.H / 2, picture.width * grid.W, picture.height * grid.H);
 }

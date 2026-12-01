@@ -14,7 +14,8 @@
 export const NEAR_KM = [420, 1900];
 /** The hexes reach at most this far (km) beyond the editions' land, and less where a chart's maps end sooner. */
 export const SIGHT_MAX_KM = 420;
-/** Bays, straits and lakes narrower than twice this (km) count as inside the land: Hudson Bay, the Great Lakes. */
+/** Water narrower than twice this (km) between two shores of the editions' land counts as inside it: Hudson Bay,
+ *  the Great Lakes, the sea between Malaysia's two halves. */
 export const CLOSE_KM = 480;
 /** The hexes also fade over the last km before the edge of what the chart knows. */
 export const EDGE_KM = 60;
@@ -72,18 +73,37 @@ export function distanceField(grid, seed, width, height, pad, { texel = TEXEL_KM
 }
 
 /**
- * The same field with the gaps in its seeds closed: water narrower than 2 × `r` km between seeds counts as seed
- * (a morphological closing: grow the land by r, then take r back off). Returns the distance from that closed land.
+ * The same field with the water between two shores counted as land: along a row, a column or a diagonal of the
+ * raster, a run of water shorter than 2 × `r` km with land at both its ends (a lake, a strait, a bay across its
+ * mouth, the sea between a country's two halves). Open water stays open however near the coast: nothing lies beyond
+ * it on any of those lines. Returns the distance from that closed land.
  */
 export function closing(field, r) {
   const { cols, rows, texel } = field;
-  // Distance into the grown land from outside it...
-  const inward = new Float32Array(cols * rows);
-  for (let k = 0; k < inward.length; k++) inward[k] = field.km[k] > r ? 0 : Infinity;
-  sweep(inward, cols, rows, true);
-  // ...and the closed land is the part of it more than r in (at exactly r the open coast would move out a texel).
+  const closed = new Uint8Array(cols * rows);
+  for (let k = 0; k < closed.length; k++) closed[k] = field.km[k] === 0 ? 1 : 0;
+  const land = closed.slice();
+  for (const [dx, dy] of [[1, 0], [0, 1], [1, 1], [1, -1]]) {
+    const most = (2 * r) / (texel * Math.hypot(dx, dy)); // texels of water that still count as a strait
+    // Every line of the raster in this direction, from the texel where it enters.
+    for (let start = 0; start < cols + rows; start++) {
+      let x = start < cols ? start : 0;
+      let y = start < cols ? (dy < 0 ? rows - 1 : 0) : start - cols;
+      if (start < cols ? dy === 0 && x > 0 : dx === 0 && y > 0) continue; // rows start at x = 0, columns at y = 0
+      if (start >= cols && dy !== 0 && (dy < 0 ? y === rows - 1 : y === 0)) continue; // the corner's line was walked
+      let last = -1; // steps along the line to the last land texel
+      for (let i = 0; x >= 0 && y >= 0 && x < cols && y < rows; i++, x += dx, y += dy) {
+        if (!land[y * cols + x]) continue;
+        const gap = i - last - 1;
+        if (last >= 0 && gap > 0 && gap < most) {
+          for (let j = 1; j <= gap; j++) closed[(y - j * dy) * cols + (x - j * dx)] = 1;
+        }
+        last = i;
+      }
+    }
+  }
   const out = new Float32Array(cols * rows);
-  for (let k = 0; k < out.length; k++) out[k] = inward[k] * texel > r ? 0 : Infinity;
+  for (let k = 0; k < out.length; k++) out[k] = closed[k] ? 0 : Infinity;
   sweep(out, cols, rows);
   for (let k = 0; k < out.length; k++) out[k] = Math.min(field.km[k], out[k] * texel);
   return { ...field, km: out };
