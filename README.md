@@ -16,9 +16,10 @@ and more, with every number traced to its source. It is a visualizer, not a game
 - **Three countries are EarthCiv editions,** drawn by the map engine in this repository: the
   [United States](#the-united-states-edition), [Canada](#canada-edition) and Malaysia
   ([docs/MALAYSIA.md](docs/MALAYSIA.md)).
-- **[Earth](https://earthciv.org/?map=earth) joins the editions on one map:** every edition's hexes where the
-  country is in the world, the United States and Canada meeting along their border, so you can scroll from one
-  country into the next as on a strategy game's world map. Explore each country, region and city on Earth
+- **[Earth](https://earthciv.org/?map=earth) is around every edition:** an edition's map does not end at its
+  border. The other editions are there as hexes, Canada joined to the United States along their border, and the
+  rest of the world around them, so you can scroll from one country into the next as on a strategy game's world
+  map. Click another edition's land and its page, with its own lenses and panels, opens at the same spot
   ([docs/EARTH.md](docs/EARTH.md)).
 - **Every map names the person who made it,** with their picture: on its card, on the button that opens it and
   above the map while it is open. [Map makers](https://earthciv.org/#makers=all) lists everyone who made one.
@@ -260,7 +261,8 @@ pipeline/
   build/      builders that put the U.S. sources onto the hex map → web/data/us/*.json
   check.py    validates web/data/us against docs/DATA_CONTRACTS.md and prints a data-quality report
   canada.py   the Canada edition's build, with its canada_*.py helpers → web/data/ca/*.json
-  earth.py    Earth: joins the editions on one map → web/data/earth/*.json (docs/EARTH.md)
+  earth.py    Earth: the other editions and the rest of the world around each edition's map →
+              web/data/earth/*.json (docs/EARTH.md)
   build_world_outlines.py, build_world_rankings.py
               the world map's country outlines, and its figures for World Rankings → web/data/world-*.json
   package.py  the deploy package
@@ -270,13 +272,13 @@ functions/    the one piece that runs on a server: a Cloudflare Pages Function t
               give the maps on the world map (docs/RATINGS.md); the site works without it
 tests/        unittest suite (standard library only)
 web/
-  js/         boot.js (entry: the world map, Earth or an edition), main.js (an edition's app shell), camera, hex grid
+  js/         boot.js (entry: the world map or an edition), main.js (an edition's app shell), camera, hex grid
               (mirrors pipeline/core/hexgrid.py), render/ (map layers, banners, off-screen snapshots) and render/art/
               (all the tile art), ui/ (panels, lenses, Almanac, minimap), app/ (app API, the edition's manifest and
-              text, search, sharing, URL state, home page), earth/ (Earth: every edition on one map), ext/
+              text, search, sharing, URL state, home page), earth/ (Earth: the world around an edition's map), ext/
               (extensions: City View, Advisors, map layers, the world map)
   data/       the JSON the browser loads: editions.json, a folder per edition (us/, ca/, my/) with its data files,
-              manifest and text pack, earth/ (the editions joined on one map), and the world map's files
+              manifest and text pack, earth/ (what each edition's page draws around its map), and the world map's files
               (ports.json, the list of maps; world-outlines.json; world-rankings.json; ratings.json, which stands
               in where no ratings are kept)
   dev/        dev pages, not part of the deployed site: the art gallery, the trailer maker, the harness's views
@@ -318,8 +320,8 @@ wording that differs). `web/data/editions.json` lists the editions. The browser 
 showing. What differs between editions comes from the manifest, the text pack or the shape of the data, and
 `tests/test_editions.py` checks that.
 
-`?country=<id>` opens an edition, and `?map=earth` opens [Earth](docs/EARTH.md), every edition on one map. The bare
-address opens the world map, because `web/index.html` sets `data-home="world"`; a page without that attribute opens
+`?country=<id>` opens an edition, and `?map=earth` opens one flown out to [Earth](docs/EARTH.md), the whole map with
+every edition on it. The bare address opens the world map, because `web/index.html` sets `data-home="world"`; a page without that attribute opens
 on its default edition. An old link that has no `?country=`
 but carries a view in its hash, such as `/#city=35620`, still opens the United States (`data-default-country="us"`).
 
@@ -337,7 +339,7 @@ uv run python -m pipeline build --force               # rebuild everything
 uv run python -m pipeline check                       # validate web/data/us + data-quality report (exit 1 on FAIL)
 uv run python -m pipeline all [--offline]             # fetch + process + build + check
 uv run --group build python -m pipeline.canada        # rebuild web/data/ca (--force refreshes its downloads)
-uv run python -m pipeline.earth                       # rebuild web/data/earth, the editions on one map (--check: is it up to date?)
+uv run python -m pipeline.earth                       # rebuild web/data/earth, the world around each edition (--check: is it up to date?)
 uv run python -m pipeline.build_world_rankings        # rebuild web/data/world-rankings.json (--refresh downloads again)
 uv run python -m pipeline serve [--port 8765]         # serve web/
 uv run --group harness python -m pipeline package     # usaciv.zip: the site to upload, with the source inside

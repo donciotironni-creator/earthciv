@@ -1,15 +1,18 @@
-"""Earth: every edition on one map (docs/EARTH.md).
+"""Earth: the rest of the world around every edition (docs/EARTH.md).
 
     uv run python -m pipeline.earth            # rebuild web/data/earth/ from the editions' own files
     uv run python -m pipeline.earth --check    # say whether web/data/earth/ is up to date, and change nothing
 
-Each edition is a map of its own, with its own projection and hex lattice. This step places them on one plane:
+Each edition is a map of its own, with its own projection and hex lattice, and its page draws that map exactly. This
+step makes what the page draws around it:
 
-* A **chart** is a hex lattice with the land of one or more editions on it. Editions that share a land border share a
-  chart (JOINED): the first edition's own lattice, grown to hold the others, whose hexes are looked up again at the
-  centre of each hex of that lattice. The first edition's hexes are kept exactly as they are. An edition that is not
-  joined to another is a chart by itself, drawn from its own world.json.
+* A **chart** is a hex lattice with the land of one or more editions on it, and every edition has one of its own.
+  Editions that share a land border (JOINED) are on each other's charts: an edition's chart is its own lattice, grown
+  to hold the others, whose hexes are looked up again at the centre of each hex of that lattice. The edition's own
+  hexes are kept exactly as they are, so its page can draw its own map over them. An edition joined to no other is
+  a chart by itself, drawn from its own world.json.
 * The **plane** is one equirectangular world in km. Each chart sits on it where its land is.
+* A **scene** is what one edition's page draws: its own chart, and one chart for every other group of editions.
 * The **lands** around the charts come from the world's outlines: as outlines in a chart's own projection near its
   land (`near`), and as coarse hexes on the plane for the rest of the world (`far`).
 
@@ -39,15 +42,21 @@ from .core.store import atomic_write_text
 
 DATA = WEB / "data"
 OUT = DATA / "earth"
-VERSION = 1
+VERSION = 2
 
-#: Editions drawn on one lattice. `lat_cap`: north of this latitude the first edition's Albers projection is
-#: continued conformally (core.projections.CappedAlbers), so the Arctic keeps its shape.
+#: Editions that share a land border: each one's chart holds the others. The first is the one drawn in full on the
+#: page of an edition outside the group (Malaysia's page shows North America from the U.S. chart).
 JOINED = [
-    {"id": "na", "name": "North America", "editions": ["us", "ca"], "lat_cap": 49.5},
+    {"id": "na", "name": "North America", "editions": ["us", "ca"]},
 ]
+#: An edition whose Albers projection is continued conformally north of this latitude on its chart
+#: (core.projections.CappedAlbers), so the Arctic of an edition joined to it keeps its shape.
+LAT_CAP = {"us": 49.5}
 #: Sea and neighbouring land kept around a joined edition's own land, km.
 JOIN_MARGIN_KM = 300.0
+#: A joined chart says where each of its points is on a joined edition's own map, at the nodes of a square grid this
+#: far apart (km); the page reads between them. The projections bend by about a km over that distance.
+LINK_STEP_KM = 200.0
 #: The plane: equirectangular, true to scale along this parallel, centred on Greenwich, between these latitudes.
 PLANE_LAT_TS = 38.0
 PLANE_LAT_MIN, PLANE_LAT_MAX = -60.0, 84.0
@@ -145,8 +154,9 @@ def load_editions(data: Path = DATA) -> list[Edition]:
 
 @dataclass
 class Chart:
-    id: str
+    id: str  # its edition's id: the chart is that edition's own lattice
     name: str
+    group: str  # the JOINED group it shows, or its edition's id
     editions: list[Edition]
     grid: HexGrid
     frame: MapFrame
@@ -158,6 +168,8 @@ class Chart:
     cities: list[dict]
     world: dict | None = None  # a joined chart's own world.json; None: the chart is its edition's world.json
     src: dict | None = None  # a joined chart: where each hex comes from
+    to: dict | None = None  # a joined chart: its points on each joined edition's own map (links())
+    offset: tuple[float, float] = (0.0, 0.0)  # where its edition's own map begins on the chart, km
     x: float = 0.0  # where the chart's top-left corner is on the plane
     y: float = 0.0
     notes: list[str] = field(default_factory=list)
@@ -180,21 +192,21 @@ def own_chart(ed: Edition) -> Chart:
     states = [{**s, "nation": ed.id} for s in ed.world["states"]]
     cities = [slim_city(ed, c, c["x"], c["y"], c["cell"]) for c in ed.cities if c.get("cell") is not None]
     return Chart(
-        id=ed.id, name=ed.name, editions=[ed], grid=ed.grid, frame=ed.frame, width=ed.world["width"],
+        id=ed.id, name=ed.name, group=ed.id, editions=[ed], grid=ed.grid, frame=ed.frame, width=ed.world["width"],
         height=ed.world["height"], owner=ed.world["owner"], states=states, regions={ed.id: (0, len(states))},
         cities=cities,
     )
 
 
-def joined_chart(cfg: dict, eds: list[Edition]) -> Chart:
-    """Several editions on the first one's lattice (see the module docstring)."""
+def joined_chart(cfg: dict, eds: list[Edition], lat_cap: float | None = None) -> Chart:
+    """The first edition's chart: its own lattice with the others on it (see the module docstring)."""
     base, others = eds[0], eds[1:]
     spec = base.manifest["projection"]
     proj = edition_projection(spec)
-    if cfg.get("lat_cap") is not None:
+    if lat_cap is not None:
         if spec["kind"] != "albers":
-            raise SystemExit(f"{cfg['id']}: lat_cap needs an Albers base edition, {base.id} is {spec['kind']}")
-        proj = CappedAlbers(spec["lat_1"], spec["lat_2"], spec["lat_0"], spec["lon_0"], cfg["lat_cap"])
+            raise SystemExit(f"{cfg['id']}: a latitude cap needs an Albers edition, {base.id} is {spec['kind']}")
+        proj = CappedAlbers(spec["lat_1"], spec["lat_2"], spec["lat_0"], spec["lon_0"], lat_cap)
     base_frame = MapFrame(proj, float(spec["west_km"]), float(spec["north_km"]))
     radius = base.grid.radius
     step_x, step_y = SQRT3 * radius, 1.5 * radius
@@ -358,20 +370,37 @@ def joined_chart(cfg: dict, eds: list[Edition]) -> Chart:
 
     tables = {key: [{f: t[f] for f in ("id", "key", "name", "color") if f in t} for t in base.world["tables"][key]]
               for key in ("water", "relief", "cover")}
+    to = {ed.id: links(frame, ed.frame, width, height) for ed in others}
     world = {
         "version": 2, "grid": grid.to_dict(), "width": width, "height": height, "margin": 0,
-        # The lattice's projection as web/js/render/art/terrain.js reads it (the base edition's Albers).
-        "projection": {"min_x": frame.west_km, "max_y": frame.north_km, "margin": 0},
         "owner": owner, **cells, "pct": pct, "tables": tables,
         "states": states, "rivers": rivers,
     }
+    if spec["kind"] == "albers":
+        # The lattice's projection as web/js/render/art/terrain.js reads it, which knows only the U.S. Albers: the art
+        # that follows geography (mesas, section-line fields) then lands where it does on that edition's own map.
+        world["projection"] = {"min_x": frame.west_km, "max_y": frame.north_km, "margin": 0}
     notes = [f"{v} {k}" for k, v in sorted(counts.items())]
     notes.append("cities of joined editions by hexes moved: " + ", ".join(f"{k}: {v}" for k, v in sorted(moved.items())))
     return Chart(
-        id=cfg["id"], name=cfg["name"], editions=eds, grid=grid, frame=frame, width=width, height=height, owner=owner,
-        states=states, regions=regions, cities=cities, world=world,
-        src={"editions": [ed.id for ed in eds], "edition": src_ed, "cell": src_cell}, notes=notes,
+        id=base.id, name=cfg["name"], group=cfg["id"], editions=eds, grid=grid, frame=frame, width=width, height=height,
+        owner=owner, states=states, regions=regions, cities=cities, world=world,
+        src={"editions": [ed.id for ed in eds], "edition": src_ed, "cell": src_cell}, to=to,
+        offset=(round(dx, 4), round(dy, 4)), notes=notes,
     )
+
+
+def links(chart: MapFrame, own: MapFrame, width: float, height: float, step: float = LINK_STEP_KM) -> dict:
+    """Where the nodes of a square grid over a chart are on an edition's own map: {step, cols, rows, pts: [x, y, …]},
+    row by row from the chart's top-left corner, in the edition's own km. The page of one edition opens another's at
+    the same place with it (web/js/earth/around.js arrival())."""
+    cols, rows = math.ceil(width / step) + 1, math.ceil(height / step) + 1
+    pts: list[float] = []
+    for r in range(rows):
+        for c in range(cols):
+            x, y = own.to_map(*chart.to_lonlat(c * step, r * step))
+            pts += [round(x, 1), round(y, 1)]
+    return {"step": step, "cols": cols, "rows": rows, "pts": pts}
 
 
 def settle(grid: HexGrid, owner: list[int], x: float, y: float, mine, region: int, taken: set, rings: int = 3):
@@ -404,17 +433,30 @@ def _dist2(grid: HexGrid, cell: int, x: float, y: float) -> float:
 
 
 def build_charts(editions: list[Edition]) -> list[Chart]:
+    """Every edition's chart, in the editions' order."""
     by_id = {ed.id: ed for ed in editions}
-    charts, used = [], set()
+    charts: dict[str, Chart] = {}
     for cfg in JOINED:
         eds = [by_id[i] for i in cfg["editions"] if i in by_id]
         if len(eds) < 2:
             continue
-        print(f"  joining {', '.join(ed.id for ed in eds)} as {cfg['id']}…", flush=True)
-        charts.append(joined_chart(cfg, eds))
-        used.update(ed.id for ed in eds)
-    charts += [own_chart(ed) for ed in editions if ed.id not in used]
-    return charts
+        for base in eds:
+            around = [ed for ed in eds if ed is not base]
+            print(f"  {base.id}: joining {', '.join(ed.id for ed in around)} to its map ({cfg['id']})…", flush=True)
+            charts[base.id] = joined_chart(cfg, [base, *around], LAT_CAP.get(base.id))
+    return [charts.get(ed.id) or own_chart(ed) for ed in editions]
+
+
+def scenes(charts: list[Chart]) -> dict[str, list[str]]:
+    """{edition: the charts its page draws}: its own, then the first chart of every other group."""
+    first: dict[str, str] = {}
+    for chart in charts:
+        first.setdefault(chart.group, chart.id)
+    for cfg in JOINED:  # a group's first chart is its first listed edition's, whatever the menu's order
+        lead = next((i for i in cfg["editions"] if any(c.id == i for c in charts)), None)
+        if lead and cfg["id"] in first:
+            first[cfg["id"]] = lead
+    return {chart.id: [chart.id] + [c for g, c in first.items() if g != chart.group] for chart in charts}
 
 
 # --- the plane ----------------------------------------------------------------------------------------------------------
@@ -662,7 +704,8 @@ def far_lands(charts: list[Chart], territories: list[Territory], plane: dict, ou
 # --- output -------------------------------------------------------------------------------------------------------------
 
 
-def edition_entry(chart: Chart, ed: Edition) -> dict:
+def placement(chart: Chart, ed: Edition) -> dict:
+    """Where an edition is on a chart: its regions in the chart's list, and its land on the plane."""
     lo, count = chart.regions[ed.id]
     x0 = y0 = math.inf
     x1 = y1 = -math.inf
@@ -674,11 +717,21 @@ def edition_entry(chart: Chart, ed: Edition) -> dict:
         x0, y0, x1, y1 = min(x0, x), min(y0, y), max(x1, x), max(y1, y)
         sx, sy, cells = sx + x, sy + y, cells + 1
     r = chart.grid.radius
-    entry = {
-        "id": ed.id, "name": ed.name, "emblem": ed.emblem, "chart": chart.id, "regions": [lo, count], "hexes": cells,
+    return {
+        "id": ed.id, "regions": [lo, count], "hexes": cells,
         # In plane km: the box of the edition's land, and the middle of its hexes (where its name is drawn).
         "box": [round(chart.x + x0 - r, 1), round(chart.y + y0 - r, 1), round(chart.x + x1 + r, 1), round(chart.y + y1 + r, 1)],
         "centre": [round(chart.x + sx / cells, 1), round(chart.y + sy / cells, 1)],
+    }
+
+
+def edition_entry(ed: Edition) -> dict:
+    """What every page needs of an edition, whichever chart shows it."""
+    entry = {
+        "id": ed.id, "name": ed.name, "emblem": ed.emblem,
+        # Its own map: the lattice, and the size in km. A page that shows the edition on another's chart finds the
+        # place on the edition's own map from them (a chart's `src` names the edition's own hex under each of its).
+        "grid": ed.grid.to_dict(), "width": ed.world["width"], "height": ed.world["height"],
         # The country's name after "of" ("the U.S."), and what the edition calls a region and a city, as its manifest
         # does: {"one": "Province or territory", "many": …}; `extra` names the region that is not one in name (DC).
         "the": (ed.manifest.get("nation") or {}).get("the", ed.name),
@@ -709,7 +762,7 @@ def build(data: Path = DATA) -> dict[str, str]:
     outlines = read_json(data / "world-outlines.json")
     territories = [Territory(c) for c in charts]
     files: dict[str, str] = {}
-    chart_entries, edition_entries = [], []
+    chart_entries = []
     for chart, territory in zip(charts, territories):
         print(f"  {chart.id}: {chart.grid.cols}×{chart.grid.rows} hexes of {chart.grid.radius:g} km at "
               f"({chart.x:.0f}, {chart.y:.0f}) on the plane", flush=True)
@@ -720,17 +773,16 @@ def build(data: Path = DATA) -> dict[str, str]:
         if chart.world is not None:
             body["world"] = chart.world
             body["src"] = chart.src
+            body["to"] = chart.to
         files[name] = dump(body)
         entry = {
-            "id": chart.id, "name": chart.name, "file": name, "x": chart.x, "y": chart.y, "width": chart.width,
-            "height": chart.height, "grid": chart.grid.to_dict(), "editions": [ed.id for ed in chart.editions],
+            "id": chart.id, "name": chart.name, "group": chart.group, "file": name, "x": chart.x, "y": chart.y,
+            "width": chart.width, "height": chart.height, "grid": chart.grid.to_dict(), "offset": list(chart.offset),
+            "editions": [placement(chart, ed) for ed in chart.editions],
         }
         if chart.world is None:  # the edition's own world.json, relative to web/data/
             entry["world"] = f"{chart.editions[0].id}/world.json"
         chart_entries.append(entry)
-        edition_entries += [edition_entry(chart, ed) for ed in chart.editions]
-    order = {ed.id: k for k, ed in enumerate(editions)}
-    edition_entries.sort(key=lambda e: order[e["id"]])
     names = {c["id"]: c["name"] for c in outlines["countries"]}
     far = far_lands(charts, territories, plane, outlines)
     print(f"  the rest of the world: {len(far['cells'])} hexes of {FAR_RADIUS_KM:g} km", flush=True)
@@ -741,8 +793,9 @@ def build(data: Path = DATA) -> dict[str, str]:
         "plane": {"width": plane["width"], "height": plane["height"], "lat_ts": PLANE_LAT_TS,
                   "x0": round(plane["x0"], 1), "y0": round(plane["y0"], 1)},
         "fog": {"near_km": NEAR_KM},
-        "editions": edition_entries,
+        "editions": [edition_entry(ed) for ed in editions],
         "charts": chart_entries,
+        "scenes": scenes(charts),
         "countries": {k: names[k] for k in sorted(seen)},
         "far": far,
     })

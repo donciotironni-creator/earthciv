@@ -133,16 +133,18 @@ class WorldHomeTest(unittest.TestCase):
         self.assertIn('<script type="module" src="js/boot.js"></script>', html)
         self.assertNotIn('src="js/main.js"', html)
 
-    def test_boot_loads_the_world_map_earth_or_an_edition(self):
+    def test_boot_loads_the_world_map_or_an_edition(self):
         boot = self.read("js", "boot.js")
         self.assertRegex(boot, r'import \{ [^}]*\bOPENS_ON_WORLD\b[^}]*\} from "\./app/home\.js"')
         self.assertRegex(boot, r'import\("\./ext/ports/home\.js(?:\?[^"]+)?"\)')
         self.assertRegex(boot, r'import\("\./main\.js(?:\?[^"]+)?"\)')
         # The world map must not pull in an edition's code: boot.js imports main.js only on the edition path.
         self.assertNotIn('from "./main.js"', boot)
-        # Earth (?map=earth) is a page of its own, asked for before the other two, and it loads no edition either.
-        self.assertRegex(boot, r'if \(OPENS_ON_EARTH\) \{\s+import\("\./earth/main\.js"\)')
-        self.assertNotIn('from "../main.js"', self.read("js", "earth", "main.js"))
+        # Earth (?map=earth) is an edition's page, opened on the whole map: boot.js has no path of its own for it, and
+        # the world map never opens there.
+        self.assertNotIn("OPENS_ON_EARTH", boot)
+        home = self.read("js", "app", "home.js")
+        self.assertIn("if (!WORLD_HOME || OPENS_ON_EARTH || typeof location === \"undefined\") return { world: false, pick: null };", home)
 
     def test_only_the_world_views_own_hash_keys_keep_the_home_page(self):
         home = self.read("js", "app", "home.js")
@@ -158,14 +160,12 @@ class WorldHomeTest(unittest.TestCase):
 
     def test_the_world_map_links_to_each_edition(self):
         # Search engines follow links, not buttons, and only a link opens in a new tab: every control on the world map
-        # that opens an edition is an <a> from editionLink(). The root atlas links to editions and the atlas above
-        # Earth links to the country on Earth.
+        # that opens an edition is an <a> from editionLink().
         ports = self.read("js", "ext", "ports", "index.js")
         m = re.search(r"const editionLink = \(id\) => \{\n(.*?)\n  \};", ports, re.S)
         self.assertIsNotNone(m, "editionLink not found in web/js/ext/ports/index.js")
         self.assertIn("editionUrl(id, DEFAULT_EDITION)", m.group(1))
-        self.assertIn("earthUrl(`nation=${encodeURIComponent(id)}`)", m.group(1))
-        self.assertIn('href="${esc((url.search || url.pathname) + url.hash)}" data-play="${esc(id)}"', m.group(1))
+        self.assertIn('href="${esc(url.search || url.pathname)}" data-play="${esc(id)}"', m.group(1))
         self.assertGreaterEqual(ports.count("${editionLink("), 4)
         self.assertNotRegex(ports, r"<button[^>]*\bdata-play=", "a control that opens an edition must be a link")
 

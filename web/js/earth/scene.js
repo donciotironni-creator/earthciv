@@ -1,8 +1,14 @@
-// Earth's scene: the charts (hex worlds), the editions on them and the lands around them, read from web/data/earth/
-// (pipeline/earth.py; docs/EARTH.md says how they are made). Everything is in plane km, y down. No drawing here.
+// Earth as one edition's page draws it around its own map: the charts (hex worlds), the editions on them and the
+// lands around them, read from web/data/earth/ (pipeline/earth.py; docs/EARTH.md says how they are made). Everything
+// is in plane km, y down. No drawing here.
 //
-//   scene.charts[]    a hex world placed at (x, y) on the plane: one edition's own world.json, or several editions
-//                     joined on one lattice. `w` is the world as the engine draws it (world.js prepareWorld).
+//   scene.charts[]    a hex world placed at (x, y) on the plane: one edition's own world.json, or an edition's lattice
+//                     with its neighbours joined to it. `w` is the world as the engine draws it (world.js
+//                     prepareWorld).
+//   scene.home        the page's own edition's chart, and scene.current that edition. The page draws the edition's
+//                     own map itself, over the chart's hexes that are that map's (`home.own`), so the chart carries
+//                     none of the edition's cities or region names. scene.origin is where the edition's own map
+//                     begins on the plane.
 //   scene.editions[]  each edition: its chart, its regions' places in the chart's list, its land's box, its cities.
 //   scene.far         the rest of the world as coarse hexes; a chart's `near` the outlines of the lands around it.
 import { FULL_NAMES } from "../ext/ports/worldMap.js";
@@ -15,28 +21,38 @@ async function getJson(url) {
   return r.json();
 }
 
-/** A city's or a region's name in an address: the edition's id, a dot, then its own id ("ca.ca-535", "us.TX"). */
-export const refOf = (editionId, id) => `${editionId}.${id}`;
-
-export async function loadScene(dataUrl) {
+/**
+ * The scene of the edition `editionId`'s page. `ownWorld`: that edition's world.json when the caller has it already
+ * (the page does), so a chart that is nothing but that file is not fetched twice.
+ */
+export async function loadScene(dataUrl, editionId, ownWorld = null) {
   const earth = await getJson(new URL("earth/earth.json", dataUrl));
-  const parts = await Promise.all(earth.charts.map(async (entry) => {
+  const ids = earth.scenes?.[editionId];
+  if (!ids) throw new Error(`the edition "${editionId}" is not on Earth`);
+  const parts = await Promise.all(ids.map(async (id) => {
+    const entry = earth.charts.find((c) => c.id === id);
     const [body, own] = await Promise.all([
       getJson(new URL(`earth/${entry.file}`, dataUrl)),
-      entry.world ? getJson(new URL(entry.world, dataUrl)) : null,
+      !entry.world ? null : id === editionId && ownWorld ? ownWorld : getJson(new URL(entry.world, dataUrl)),
     ]);
     return { entry, body, world: body.world || own };
   }));
-  return buildScene(earth, parts);
+  return buildScene(earth, parts, editionId);
 }
 
-/** The scene from earth.json and each chart's {entry, body, world}. Split from loadScene() so tests can build one. */
-export function buildScene(earth, parts) {
-  const editions = earth.editions.map((e) => ({ ...e, chartId: e.chart, chart: null, cities: [], capital: null }));
-  const editionById = new Map(editions.map((e) => [e.id, e]));
-  const cityByRef = new Map();
+/**
+ * The scene from earth.json, each of its charts' {entry, body, world} (the page's own edition's first) and the
+ * page's edition. Split from loadScene() so tests can build one.
+ */
+export function buildScene(earth, parts, editionId) {
+  const infos = new Map(earth.editions.map((e) => [e.id, e]));
+  const editions = [];
+  const editionById = new Map();
   const charts = parts.map(({ entry, body, world }) => {
-    const mine = editions.filter((e) => e.chartId === entry.id);
+    const home = entry.id === editionId;
+    // Its own copy: the page draws the edition's own world.json too, and a chart marks its regions.
+    world = { ...world, states: world.states.slice() };
+    const mine = entry.editions.map((place) => ({ ...infos.get(place.id), ...place, chart: null, cities: [], capital: null }));
     // Each region says whose it is: the border between two editions' regions is drawn as a national border.
     const stateEdition = new Array(world.states.length).fill(null);
     for (const ed of mine) {
@@ -46,26 +62,39 @@ export function buildScene(earth, parts) {
         world.states[k] = { ...world.states[k], nation: ed.id };
       }
     }
-    const cities = body.cities;
+    // The page's own edition draws its own cities and region names (main.js): its chart carries the others' only.
+    const cities = home ? body.cities.filter((c) => c.ed !== editionId) : body.cities;
     const w = prepareWorld(world, cities, {});
+    if (home) w.stateLabels = w.stateLabels.filter((label) => stateEdition[label.state]?.id !== editionId);
     applyLens(w, null);
+    const src = body.src || null;
     const chart = {
       id: entry.id, name: entry.name, x: entry.x, y: entry.y, width: entry.width, height: entry.height, w, cities,
-      editions: mine, stateEdition, near: (body.near || []).map(landPiece), src: body.src || null,
+      editions: mine, stateEdition, near: (body.near || []).map(landPiece), src, offset: entry.offset || [0, 0],
+      to: body.to || null,
+      // The hexes that are the page's own map, drawn by the page itself: every hex of a chart that is only that map,
+      // and on a joined chart the ones that come from it (the first of `src.editions`).
+      own: home ? (src ? (i) => src.edition[i] === 0 : () => true) : () => false,
     };
-    for (const ed of mine) ed.chart = chart;
+    for (const ed of mine) {
+      ed.chart = chart;
+      editions.push(ed);
+      editionById.set(ed.id, ed);
+    }
     for (const city of cities) {
       const ed = editionById.get(city.ed);
       city.edition = ed;
       city.chart = chart;
-      city.ref = refOf(city.ed, city.id);
-      cityByRef.set(city.ref, city);
       ed.cities.push(city);
       if (city.capital && !ed.capital) ed.capital = city;
     }
     chart.capitals = mine.map((ed) => ed.capital).filter(Boolean);
     return chart;
   });
+  // In the order of the menu, whichever chart each is on.
+  const order = new Map(earth.editions.map((e, k) => [e.id, k]));
+  editions.sort((a, b) => order.get(a.id) - order.get(b.id));
+  const home = charts.find((c) => c.id === editionId) || null;
   const grid = makeGrid(earth.far.grid);
   const far = {
     grid, cells: earth.far.cells, strength: earth.far.strength,
@@ -73,7 +102,9 @@ export function buildScene(earth, parts) {
     at: new Map(earth.far.cells.map((cell, k) => [cell, k])),
   };
   return {
-    plane: { ...earth.plane }, editions, editionById, charts, far, cityByRef,
+    plane: { ...earth.plane }, editions, editionById, charts, far,
+    home, current: editionById.get(editionId) || null,
+    origin: home ? [home.x + home.offset[0], home.y + home.offset[1]] : [0, 0],
     // The countries' names in full, as the world map's cards give them (the outlines abbreviate some).
     countries: Object.fromEntries(Object.entries(earth.countries).map(([id, name]) => [id, FULL_NAMES[id] || name])),
     version: earth.version,
@@ -146,7 +177,8 @@ export function landAt(scene, x, y, visible = null) {
 
 /**
  * What is at a plane point: {chart, cell, owner, edition, city} on a chart's hexes (owner < 0: sea or a neighbour's
- * land, with `land` naming the neighbour), {land} on the lands around the charts, or null over open sea.
+ * land, with `land` naming the neighbour), {land} on the lands around the charts, or null over open sea. On the land
+ * of the page's own edition `edition` is scene.current: the page knows that hex better.
  * visible(chart, x, y, "hex" | "near") → 0…1, as in landAt().
  */
 export function pickAt(scene, x, y, visible = null) {
@@ -167,39 +199,41 @@ export function pickAt(scene, x, y, visible = null) {
   return land ? { chart: null, cell: -1, owner: -1, edition: null, city: null, land } : null;
 }
 
-/** A region of an edition by its abbreviation ("TX", "ON"), as {chart, index, edition}, or null. */
-export function regionOf(scene, editionId, abbr) {
-  const ed = scene.editionById.get(editionId);
-  if (!ed) return null;
-  const [lo, count] = ed.regions;
-  const want = String(abbr || "").toUpperCase();
-  for (let k = lo; k < lo + count; k++) {
-    if (String(ed.chart.w.raw.states[k].abbr || "").toUpperCase() === want) return { chart: ed.chart, index: k, edition: ed };
-  }
-  return null;
+/**
+ * Where a point of a chart (its km) is on an edition's own map: {x, y} in that edition's km and `k`, how many of its
+ * km one km of the chart is there. The chart's own edition's map is the chart, less where it begins; a joined
+ * edition's is read between the nodes of the chart's `to` grid (pipeline/earth.py links()). Null for an edition the
+ * chart does not hold.
+ */
+export function ownPlace(chart, editionId, x, y) {
+  if (chart.id === editionId) return { x: x - chart.offset[0], y: y - chart.offset[1], k: 1 };
+  const t = chart.to?.[editionId];
+  if (!t) return null;
+  const fx = Math.min(t.cols - 1 - 1e-9, Math.max(0, x / t.step)), fy = Math.min(t.rows - 1 - 1e-9, Math.max(0, y / t.step));
+  const c = Math.floor(fx), r = Math.floor(fy), u = fx - c, v = fy - r;
+  const at = (cc, rr, d) => t.pts[2 * (rr * t.cols + cc) + d];
+  const mix = (d) => (at(c, r, d) * (1 - u) + at(c + 1, r, d) * u) * (1 - v) + (at(c, r + 1, d) * (1 - u) + at(c + 1, r + 1, d) * u) * v;
+  // Along the chart's x: how far the edition's own map goes in a step.
+  const k = Math.hypot(at(c + 1, r, 0) - at(c, r, 0), at(c + 1, r, 1) - at(c, r, 1)) / t.step;
+  return { x: mix(0), y: mix(1), k };
 }
 
-/** The box of a region's hexes in plane km, or null for a region without hexes. */
-export function regionBox(chart, index) {
-  chart.regionBoxes ??= new Map();
-  if (chart.regionBoxes.has(index)) return chart.regionBoxes.get(index);
-  const g = chart.w.grid, owner = chart.w.raw.owner;
-  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
-  for (let i = 0; i < g.size; i++) {
-    if (owner[i] !== index) continue;
-    const x = g.cx(i), y = g.cy(i);
-    if (x < x0) x0 = x;
-    if (x > x1) x1 = x;
-    if (y < y0) y0 = y;
-    if (y > y1) y1 = y;
+/**
+ * The page's own lattice `g` (its world.json's, hex.js makeGrid) on its chart `home`: chartCell(j), the chart's hex
+ * that is the page's hex j, and `given`, 1 for each of the page's hexes that the chart has from another edition's map
+ * (land across the border that the other edition owns hex by hex), which the page leaves to the chart; `any` says
+ * whether there is one.
+ */
+export function ownHexes(home, g) {
+  const cols = home.w.grid.cols;
+  const addCols = Math.round(home.offset[0] / g.W), addRows = Math.round(home.offset[1] / (1.5 * g.R));
+  const chartCell = (j) => (Math.floor(j / g.cols) + addRows) * cols + (j % g.cols) + addCols;
+  const given = new Uint8Array(g.size);
+  let any = false;
+  for (let j = 0; j < g.size; j++) {
+    if (home.own(chartCell(j))) continue;
+    given[j] = 1;
+    any = true;
   }
-  const box = Number.isFinite(x0) ? [chart.x + x0 - g.R, chart.y + y0 - g.R, chart.x + x1 + g.R, chart.y + y1 + g.R] : null;
-  chart.regionBoxes.set(index, box);
-  return box;
-}
-
-/** The cities of one region, largest first. */
-export function citiesOfRegion(chart, index) {
-  const owner = chart.w.raw.owner;
-  return chart.cities.filter((c) => owner[c.cell] === index);
+  return { given, any, chartCell };
 }

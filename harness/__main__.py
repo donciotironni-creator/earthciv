@@ -26,7 +26,7 @@ def main(argv=None) -> int:
     sub = p.add_subparsers(dest="cmd", required=True)
     r = sub.add_parser("record", help="record every view of the given editions")
     r.add_argument("--site", type=Path, default=ROOT / "web", help="the static site to serve (default: web/)")
-    r.add_argument("--edition", action="append", help="edition id, repeatable (default: us and ca); earth records Earth")
+    r.add_argument("--edition", action="append", help="edition id, repeatable (default: us and ca)")
     r.add_argument("--out", type=Path, help="output directory (default: out/harness/<timestamp>)")
     r.add_argument("--workers", type=int, default=3, help="pages recorded at once")
     r.add_argument("--only", help="only views whose id matches this glob")

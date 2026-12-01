@@ -17,6 +17,8 @@ const ROWS = [
   ["Explore", [
     [["Click city"], "Open the city screen"],
     [["Click land"], `Open that ${TERMS.region.one.toLowerCase()}`],
+    [["Click another country"], "Open its edition at that spot"],
+    [["E"], "Fly out to Earth: every edition on one map"],
     [["/", `${MOD} K`], `Search cities and ${TERMS.region.many.toLowerCase()}`],
     [["L", "Shift L"], "Next / previous lens"],
     [["Legend"], "Hover or drag the scale to show only that range"],
@@ -30,7 +32,8 @@ const ROWS = [
 
 // Touch screens: the same sheet in finger terms. Mouse words become touch words, keyboard-only rows go, and the
 // gestures a mouse does not have are added.
-const TOUCH_KEYS = { "Click city": "Tap a city", "Click land": "Tap land", "Double-click": "Double-tap", Scroll: "Pinch",
+const TOUCH_KEYS = { "Click city": "Tap a city", "Click land": "Tap land", "Click another country": "Tap another country",
+  "Double-click": "Double-tap", Scroll: "Pinch",
   Drag: "Drag", Minimap: "Minimap", Legend: "Legend" };
 const TOUCH_TEXT = { "Hover or drag the scale to show only that range": "Drag along the scale to show only that range",
   "Click or drag to jump": "Tap or drag to jump" };

@@ -66,8 +66,7 @@ class MapMenuTest(unittest.TestCase):
         self.assertIn("#topbar > .country-switcher { flex: 0 0 100%; height: 40px; }", block)
         self.assertIn("#topbar > .yields { flex: 1 1 0; }", block)  # the second row never wraps to a third
         self.assertNotRegex(css, r"top: (52|54)px")  # what sat under the one-row bar now follows --topbar-h
-        # (Earth's page, which is every edition and none of them, says so in the same place: "3 editions joined".)
-        self.assertIn("editionKind.textContent = earth?.kind || KIND.merged.label;", self.ports)
+        self.assertIn("editionKind.textContent = KIND.merged.label;", self.ports)
         # then, at the row's end, the edition's stars and its Share button (tests/test_map_pages.py)
         self.assertIn("switcher.append(editionMaker, editionKind, editionActs);", self.ports)
 
@@ -75,8 +74,7 @@ class MapMenuTest(unittest.TestCase):
         # One function writes the entries of both, so a map in one is in the other, in the same order.
         self.assertEqual(len(re.findall(r"\bmenuHtml\(\)", self.ports)), 2)  # its definition, and its one use:
         self.assertRegex(self.ports, r"function fillMenu\(select, current\) \{\n\s+if \(!select\) return;\n\s+const html = menuHtml\(\);")
-        self.assertIn("fillMenu(picker, UNDER);", self.ports)  # the edition underneath, or Earth
-        self.assertIn("const UNDER = earth ? EARTH_VALUE : EDITION_ID;", self.ports)
+        self.assertIn("fillMenu(picker, EDITION_ID);", self.ports)  # the edition underneath
         self.assertIn('fillMenu(overlay?.querySelector("#ports-vswitch"), ui.activePortId);', self.ports)
         self.assertIn('fillMenu(overlay.querySelector("#ports-vswitch"), port.id);', self.ports)
         m = re.search(r"function menuHtml\(\) \{\n(.*?)\n  \}\n", self.ports, re.S)
@@ -89,13 +87,11 @@ class MapMenuTest(unittest.TestCase):
         label = "menuLabel(editionIcon(e), e.name)"
         self.assertIn(f"EDITIONS.map((e) => option(e.id, {label}))", body)
         self.assertIn(f"EDITIONS.map((e) => new Option({label}, e.id))", read("js", "main.js"))
-        # Earth's page lists itself and the editions the same way until the rest of the menu arrives.
-        self.assertIn(f"new Option(EARTH_LABEL, EARTH_VALUE), ...EDITIONS.map((e) => new Option({label}, e.id))",
-                      read("js", "earth", "main.js"))
 
     def test_earth_is_in_the_menu_wherever_there_are_editions_to_join(self):
-        # Earth (the map of every edition together, js/earth/) is one entry of the same menu. Picking it goes back to
-        # Earth where it is the page underneath, and loads its page from anywhere else.
+        # Earth (the whole map around the edition on screen, js/earth/) is one entry of the same menu. Picking it flies
+        # the edition underneath out to every edition at once, whatever is open over it; from the world map, and
+        # before the edition's Earth has loaded, it is a page load to Earth's address.
         picker = read("js", "ui", "mapPicker.js")
         self.assertIn('export const EARTH_VALUE = "__earth__";', picker)
         self.assertRegex(picker, r'export const EARTH_LABEL = "🌐 [^"]+";')  # an icon first, as on every entry
@@ -103,7 +99,15 @@ class MapMenuTest(unittest.TestCase):
         self.assertIn('(EDITIONS.length > 1 ? option(EARTH_VALUE, EARTH_LABEL) : "")', m.group(1))
         m = re.search(r"\n  function onMenuPick\(select, current\) \{\n(.*?)\n  \}\n", self.ports, re.S)
         self.assertIsNotNone(m, "onMenuPick not found in web/js/ext/ports/index.js")
-        self.assertRegex(m.group(1), r"if \(value === EARTH_VALUE\) \{[^}]*if \(earth\) app\.setMode\(null\);\s+else location\.assign\(earthUrl\(\)\);")
+        self.assertIn("if (value === EARTH_VALUE) return showEarth();", m.group(1))
+        m = re.search(r"\n  function showEarth\(\) \{\n(.*?)\n  \}\n", self.ports, re.S)
+        self.assertIsNotNone(m, "showEarth not found in web/js/ext/ports/index.js")
+        self.assertIn('if (home || typeof app.showEarth !== "function") return location.assign(earthUrl());', m.group(1))
+        self.assertIn("if (app.mode) app.setMode(null);", m.group(1))
+        self.assertIn("if (!app.showEarth()) location.assign(earthUrl(EDITION_ID));", m.group(1))
+        # The page keeps its edition: Earth's address names it when it is opened from one.
+        home = read("js", "app", "home.js")
+        self.assertIn('if (id) target.searchParams.set("country", id);', home)
 
     def test_an_edition_loads_the_list_of_maps_for_its_menu(self):
         # Inside an edition the community maps must be in the menu without the world map being opened first: the list

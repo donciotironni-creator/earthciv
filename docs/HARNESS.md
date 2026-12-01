@@ -23,8 +23,6 @@ uv run --group harness python -m harness diff out/harness/before out/harness/aft
 
 `--only GLOB` records a subset (`--only 'lens-*'`). `record` exits 1 when a view failed or never settled.
 
-`--edition earth` records [Earth](EARTH.md), the map of every edition together, the same way, into `<run>/earth/`.
-
 `diff` compares two recordings view by view: visible text, outline, pixels, console messages and data files loaded.
 It exits 1 unless every difference matches a rule in the allow-list, a JSON list of reviewed exceptions:
 
@@ -55,16 +53,16 @@ The page side, `web/dev/snap.js`, chooses the views from the edition's own data,
 | `help`, `search`, `share` | Help, a search, the share menu and the share image |
 | `phone-*` | The main views at phone size |
 
-Earth's views follow its scene, so a new edition is recorded without editing the list:
+Each edition's list includes [Earth](EARTH.md) around its map. These views follow the scene the page built, so a new
+edition is recorded without editing the list:
 
 | Views | What |
 | --- | --- |
-| `home` | The opening view: every edition |
-| `nation-<id>`, `city-<id>`, `region-<id>` | Each edition framed, its largest city, and that city's region, with their cards |
-| `border-<chart>` | Where the cities of two joined editions are closest (Detroit and Windsor) |
-| `land-near`, `land-far` | A country without an edition: one drawn near a chart, one among the far hexes |
-| `help`, `search`, `world` | Help, a search, and the world view opened over Earth |
-| `phone-*` | The opening view, a city and an edition at phone size |
+| `earth` | Flown out to the whole map: every edition (also at phone size) |
+| `earth-<id>` | Each other edition, framed |
+| `earth-border-<id>` | Where a city of this edition and one of an edition joined to it are closest (Detroit and Windsor) |
+| `earth-hover-<id>` | The same place with the pointer over the other edition's city: its tooltip and its outline |
+| `earth-land` | A country without an edition, picked: its card |
 
 `web/dev/snap.html` runs one view by hand in any browser (serve `web/` and open `/dev/snap.html`).
 

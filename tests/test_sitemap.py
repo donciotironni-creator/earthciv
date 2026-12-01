@@ -55,9 +55,11 @@ class PageHeadTest(unittest.TestCase):
     def test_the_page_declares_each_views_canonical_address(self):
         # A fixed canonical link in the one file would tell search engines that every edition is a copy of the world map.
         self.assertNotRegex(index_html(), r"<link[^>]*canonical", "declareCanonical() gives each view its own")
-        for name in ("boot.js", "main.js", "earth/main.js"):
+        for name in ("boot.js", "main.js"):
             self.assertIn("declareCanonical(", (WEB / "js" / name).read_text(encoding="utf-8"), name)
-        # Earth's is the address the sitemap lists for it.
+        # Earth's is the address the sitemap lists for it, whichever edition's page it opens.
+        main = (WEB / "js" / "main.js").read_text(encoding="utf-8")
+        self.assertIn("declareCanonical(ON_EARTH ? EARTH.id : EDITION_ID, DEFAULT_EDITION);", main)
         home = (WEB / "js" / "app" / "home.js").read_text(encoding="utf-8")
         self.assertIn('if (editionId === EARTH.id) url.searchParams.set("map", EARTH.id);', home)
         self.assertIn('export const EARTH = Object.freeze({ id: "earth", name: "Earth", emblem: "🌐" });', home)

@@ -18,7 +18,7 @@
   <!-- A run by hand of the harness views (docs/HARNESS.md): pick an edition and a view; the app loads in the frame
        at the view's window size, its steps run, and what snap.js reads is shown beside it. -->
   <header>
-    <select id="edition"><option value="ca">Canada</option><option value="us">United States</option><option value="earth">Earth (every edition)</option></select>
+    <select id="edition"><option value="ca">Canada</option><option value="us">United States</option></select>
     <button id="list">List views</button>
     <select id="view" disabled></select>
     <button id="run" disabled>Run</button>
@@ -30,8 +30,7 @@
     const $ = (id) => document.getElementById(id);
     const SIZES = { desktop: [1280, 800], phone: [390, 844] };
     let views = [];
-    // Earth, the map of every edition together, is at ?map=earth; an edition at ?country=<id>.
-    const app = (hash = "") => `../index.html?${$("edition").value === "earth" ? "map=earth" : `country=${$("edition").value}`}${hash}`;
+    const app = (hash = "") => `../index.html?country=${$("edition").value}${hash}`;
     function load(url, [w, h]) {
       const f = $("frame");
       f.width = w; f.height = h;

@@ -3,10 +3,11 @@
 //
 //   * On a page with <html data-home="world"> the bare address opens straight onto it (app/home.js, ./home.js).
 //     Inside an edition, the "World" button beside the map menu opens it over the map (app mode "ports").
-//   * The map menu (ui/mapPicker.js) lists the world map, Earth (every edition on one map, js/earth/), the EarthCiv
-//     editions and every community map that opens inside EarthCiv. It is the same menu in an edition's top bar, in
-//     Earth's and in the bar above an open community map, so any map is one pick away from any other.
-//   * Earth's page is like an edition's here: World opens this view over it, and a community map opens above it.
+//   * The map menu (ui/mapPicker.js) lists the world map, Earth, the EarthCiv editions and every community map that
+//     opens inside EarthCiv. It is the same menu in an edition's top bar and in the bar above an open community map,
+//     so any map is one pick away from any other.
+//   * Earth is the rest of the world around every edition's map (js/earth/around.js), not a page of its own: its
+//     entry flies the edition underneath out to the whole map, and from the world map it opens an edition that way.
 //   * Click or tap any country, pick it in the list beside the map, or find it with the search box (/): its card
 //     has one big button that opens its best map (an EarthCiv edition, else the best rated of its community maps:
 //     ./makers.js rankCountryPorts), its Demographics (where it stands on World Rankings' measures) and every other
@@ -55,7 +56,7 @@ import { emblem } from "../advisors/core/emblems.js";
 
 const MODE = "ports";
 const DATA_URL = new URL("../../../data/", import.meta.url);
-const CSS_HREF = new URL("../../../css/ports.css?v=20261130a", import.meta.url).href;
+const CSS_HREF = new URL("../../../css/ports.css?v=20261201a", import.meta.url).href;
 const CUSTOM_KEY = "earthciv.customPorts.v1";
 const MINE_KEY = "earthciv.myCountry.v1"; // the country a visitor picked as theirs in World Rankings ("none": none)
 const CATALOG_PORT_COUNT = 86; // maps in ports.json, shown on the World button before it loads (tests/test_ports.py)
@@ -297,14 +298,10 @@ export function install(app) {
   let editionKind = null;
   let editionRating = null;
   let editionActs = null; // the row's far end: the edition's rating, then its Share button (a star button on a phone)
-  // Earth's page (js/earth/main.js) has every edition on it and none underneath: `earth` is its name, its emblem and
-  // the tag its top row shows where an edition's says "EarthCiv edition".
-  const earth = !home && app.earth ? app.earth : null;
-  const EDITION_ID = home || earth ? null : picker?.value || DEFAULT_EDITION;
-  const editionUnder = earth || EDITIONS.find((e) => e.id === EDITION_ID);
+  const EDITION_ID = home ? null : picker?.value || DEFAULT_EDITION;
+  const editionUnder = EDITIONS.find((e) => e.id === EDITION_ID);
   const editionName = editionUnder?.name || "the map";
   const editionEmblem = editionUnder?.emblem || "★";
-  const UNDER = earth ? EARTH_VALUE : EDITION_ID; // the map menu's entry for the map underneath
 
   // The World button, beside the map menu in an edition's top bar and above an open community map. Its badge says how
   // many maps the world view lists (the catalog's own count once it has loaded).
@@ -320,8 +317,8 @@ export function install(app) {
   }
 
   // --- the map menu ------------------------------------------------------------------------------------------------
-  // One list for all of its places (an edition's top bar, Earth's, the bar above an open community map): the world
-  // map, Earth, the editions, the community maps that open inside EarthCiv, and the links saved in this browser. An
+  // One list for both of its places (an edition's top bar, the bar above an open community map): the world map,
+  // Earth, the editions, the community maps that open inside EarthCiv, and the links saved in this browser. An
   // edition is listed exactly as main.js lists it, so the menu's width does not change when the community maps arrive.
   function menuHtml() {
     const all = allPorts();
@@ -330,7 +327,7 @@ export function install(app) {
     const mapOption = (p) => option(p.id, menuLabel(iconOf(p), p.name));
     return option(WORLD_VALUE, "🌍 World map")
       + (EDITIONS.length > 1 ? option(EARTH_VALUE, EARTH_LABEL) : "")
-      + group(earth ? "Countries on Earth" : "EarthCiv editions", EDITIONS.map((e) => option(e.id, menuLabel(editionIcon(e), e.name))))
+      + group("EarthCiv editions", EDITIONS.map((e) => option(e.id, menuLabel(editionIcon(e), e.name))))
       + group("Community maps", all.filter((p) => p.status === "live" && p.embed && p.url).map(mapOption))
       + group("Your links", all.filter((p) => p.status === "custom" && p.url).map(mapOption));
   }
@@ -347,9 +344,9 @@ export function install(app) {
     if (select.value !== (current || "")) select.value = current || "";
   }
 
-  // Both menus name the map on screen: the edition (or Earth) underneath, and the community map open above it.
+  // Both menus name the map on screen: the edition underneath, and the community map open above it.
   function syncMenus() {
-    fillMenu(picker, UNDER);
+    fillMenu(picker, EDITION_ID);
     if (ui.activePortId) fillMenu(overlay?.querySelector("#ports-vswitch"), ui.activePortId);
   }
 
@@ -363,12 +360,7 @@ export function install(app) {
       else app.setMode(MODE, { id: null });
       return;
     }
-    if (value === EARTH_VALUE) {
-      // Earth: back to it where it is the page underneath, a page of its own from anywhere else.
-      if (earth) app.setMode(null);
-      else location.assign(earthUrl());
-      return;
-    }
+    if (value === EARTH_VALUE) return showEarth();
     const port = portById(value);
     if (EDITIONS.some((e) => e.id === value)) openEdition(value);
     else if (!port) return;
@@ -416,7 +408,7 @@ export function install(app) {
       editionMaker.addEventListener("error", removeBrokenMakerPicture, true);
       editionKind = document.createElement("span");
       editionKind.className = `pc-badge ports-vkind ${KIND.merged.cls}`;
-      editionKind.textContent = earth?.kind || KIND.merged.label;
+      editionKind.textContent = KIND.merged.label;
       editionKind.hidden = true;
       // At the row's far end, the edition's rating, as the bar above a community map has that map's: the average,
       // and five stars to give a rating with, then its Share button. A phone's row has no room for the stars: there
@@ -445,9 +437,9 @@ export function install(app) {
       // The edition's menu gets the world map now and the community maps as soon as their list is here.
       syncMenus();
       picker.addEventListener("change", (e) => {
-        if (earth ? earth.hasCountry(picker.value) : EDITIONS.some((ed) => ed.id === picker.value)) return;
+        if (EDITIONS.some((ed) => ed.id === picker.value)) return; // another edition is a page load: main.js opens it
         e.stopImmediatePropagation();
-        onMenuPick(picker, UNDER);
+        onMenuPick(picker, EDITION_ID);
       }, true);
       loadPorts().catch((err) => console.error("could not load ports.json", err));
       if (editionRating) {
@@ -812,17 +804,25 @@ export function install(app) {
 
   // --- what a click does -----------------------------------------------------------------------------------------
   function openEdition(id) {
-    if (earth?.openCountry(id)) return;
     if (!home && id === EDITION_ID) app.setMode(null);
     else location.assign(editionUrl(id, DEFAULT_EDITION));
   }
 
-  // Atlas links keep the selected country on Earth when the atlas was opened over Earth. A modified click can
-  // still open that place in a new tab. The root atlas links to standalone editions.
+  // Earth: the edition underneath, flown out to the whole map, without leaving its page (whatever is open over it
+  // closes first). From the world map, and while the edition's Earth has not loaded, it is a page load.
+  function showEarth() {
+    if (home || typeof app.showEarth !== "function") return location.assign(earthUrl());
+    if (app.mode) app.setMode(null);
+    if (!app.showEarth()) location.assign(earthUrl(EDITION_ID));
+  }
+
+  // Every control here that opens an edition is a link to its address, so that search engines follow it and a visitor
+  // can open it in a new tab. The href is editionUrl() relative to this page: only the query differs (?country=us),
+  // or, for the default edition without WORLD_HOME, the page's own path. data-play names the edition: a plain click on
+  // the link to the edition underneath goes back to it without a reload, as openEdition() does (onOverlayClick).
   const editionLink = (id) => {
-    const earthHasCountry = earth?.hasCountry(id);
-    const url = new URL(earthHasCountry ? earthUrl(`nation=${encodeURIComponent(id)}`) : editionUrl(id, DEFAULT_EDITION));
-    return `href="${esc((url.search || url.pathname) + url.hash)}" data-play="${esc(id)}"`;
+    const url = new URL(editionUrl(id, DEFAULT_EDITION));
+    return `href="${esc(url.search || url.pathname)}" data-play="${esc(id)}"`;
   };
 
   // A click that follows a link in this tab: not one that asks for a new tab or window (Ctrl, Cmd, Shift) or a
@@ -1124,9 +1124,15 @@ export function install(app) {
     if (!el || !overlay.contains(el)) return;
     const d = el.dataset;
     if (el.tagName === "A") {
-      if (d.play && (d.play === EDITION_ID || earth?.hasCountry(d.play)) && followsHere(e)) {
+      // Links open themselves (and a link on a card does not also open the card), except a plain click on the link to
+      // the edition underneath, which goes back to it without a reload, and on Earth's over an edition, which flies
+      // that edition out to the whole map.
+      if (d.play && !home && d.play === EDITION_ID && followsHere(e)) {
         e.preventDefault();
         openEdition(d.play);
+      } else if (d.act === "earth" && !home && followsHere(e)) {
+        e.preventDefault();
+        showEarth();
       }
       return;
     }
@@ -1874,15 +1880,14 @@ export function install(app) {
         <span class="mk-map-go ${KIND.merged.cls}" aria-hidden="true">${PLAY_SVG}</span>
       </a>`;
     };
-    // Earth, the editions on one map: a row like theirs, first. (Over Earth's own page it goes back to it.)
+    // Earth, the editions on one map: a row like theirs, first. A link to its address, like theirs; over an edition
+    // a plain click flies that edition out to the whole map instead (onOverlayClick).
     const earthTile = (n) => {
-      const title = earth ? "Back to Earth" : `Play Earth: all ${n} editions on one map`;
-      const text = `<span class="wv-tile-emblem" aria-hidden="true">${esc(EARTH.emblem)}</span>
-        <span class="wv-tile-text"><b>${esc(EARTH.name)}</b><small>${earth ? `<span class="wv-tile-here">you came from here</span>` : `all ${n} on one map: cross the borders`}</small></span>
-        <span class="mk-map-go ${KIND.merged.cls}" aria-hidden="true">${PLAY_SVG}</span>`;
-      return earth
-        ? `<button type="button" class="wv-tile wv-tile-earth" data-act="close" title="${esc(title)}" aria-label="${esc(title)}">${text}</button>`
-        : `<a class="wv-tile wv-tile-earth" href="${esc(new URL(earthUrl()).search)}" title="${esc(title)}" aria-label="${esc(title)}">${text}</a>`;
+      const title = `Play Earth: all ${n} editions on one map`;
+      return `<a class="wv-tile wv-tile-earth" href="${esc(new URL(earthUrl(EDITION_ID)).search)}" data-act="earth" title="${esc(title)}" aria-label="${esc(title)}">
+        <span class="wv-tile-emblem" aria-hidden="true">${esc(EARTH.emblem)}</span>
+        <span class="wv-tile-text"><b>${esc(EARTH.name)}</b><small>all ${n} on one map: cross the borders</small></span>
+        <span class="mk-map-go ${KIND.merged.cls}" aria-hidden="true">${PLAY_SVG}</span></a>`;
     };
     const row = (r) => {
       const n = r.list.length;

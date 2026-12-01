@@ -75,7 +75,7 @@ maker's picture and account. Nothing in this index dresses one edition's row dif
 | `label_years` | no | `true` when the edition's figures come from different years, so every figure is shown with its year. |
 | `off_map` | no | Regions with data but no hexes (the U.S.: Alaska and Hawaii), listed in reports with a note. |
 | `view` | no | Display hints for the map; see below. |
-| `projection` | no | How the map's km relate to longitude and latitude; see [below](#projection). An edition without it is left off [Earth](EARTH.md), the map that joins every edition. |
+| `projection` | no | How the map's km relate to longitude and latitude; see [below](#projection). An edition without it is left off [Earth](EARTH.md), the world drawn around every edition's map, and has none around its own. |
 | `sources.roles` | no | Which entry of `sources.json` stands for each kind of figure (`areas`, `population`, `growth`, `gdp`, `metro_gdp`, `land`, `cover`, `power`, `unemployment`, `citizens`), so a panel can cite the right source without knowing the country. |
 
 `nation` forms, with the U.S. and Canadian values:
@@ -114,7 +114,7 @@ maker's picture and account. Nothing in this index dresses one edition's row dif
 
 Every edition's map is in map km from its top-left corner, y down, in a projection of the edition's choosing.
 `projection` says which, so that a place on one edition's map can be found on another's
-([Earth](EARTH.md) joins the editions this way):
+([Earth](EARTH.md) draws the other editions around each one's map this way):
 
 ```json
 "projection": {"kind": "lcc", "ellipsoid": "GRS80", "lat_1": 49, "lat_2": 77, "lat_0": 49, "lon_0": -95,
@@ -189,6 +189,6 @@ uv run --group harness python -m harness record --edition <id>
    ([Add your map](../README.md#add-your-map) explains the fields). The world map takes the edition's pin from it,
    and the maker its row names: `author`, with the picture of `author_github` and the X handle in `author_twitter`.
    Without an entry the edition is still listed, with no pin and no maker.
-6. Put the edition on [Earth](EARTH.md), the map that joins every edition: declare its `projection` in the manifest
-   and run `uv run python -m pipeline.earth`. Run that again whenever the edition's `world.json`, `cities.json`,
+6. Put the edition on [Earth](EARTH.md), the world around every edition's map: declare its `projection` in the
+   manifest and run `uv run python -m pipeline.earth`. Run that again whenever the edition's `world.json`, `cities.json`,
    `nation.json` or manifest changes; `tests/test_earth.py` fails until it has been.

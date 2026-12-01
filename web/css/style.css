@@ -417,7 +417,9 @@ body.panel-open #lens-area { right: calc(394px + var(--dock-right, 0px)); }
 
 /* ---------- minimap ---------- */
 #minimap-wrap { position: fixed; left: calc(12px + var(--dock-left, 0px)); bottom: 12px; z-index: 11; padding: 5px; }
-#minimap { display: block; cursor: pointer; border-radius: 3px; touch-action: none; }
+#minimap, #minimap-earth { display: block; cursor: pointer; border-radius: 3px; touch-action: none; }
+/* One of the two shows: the edition's own map in small, or the whole world's once the view is far out (main.js). */
+#minimap[hidden], #minimap-earth[hidden] { display: none; }
 /* Map controls (Home, minimap toggle) for phones and short landscape screens; desktops have the minimap. They sit at
    the right end of the lens area, so a lens legend or the lens picker pushes them up instead of covering them. */
 .map-ctrls { display: none; }

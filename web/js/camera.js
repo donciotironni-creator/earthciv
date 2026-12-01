@@ -28,6 +28,9 @@ export class Camera {
     this.flight = null; // {path, x1, y1, s1, t, ms}
     this.pan = { x: 0, y: 0 }; // keyboard panning, screen px per second
     this.glide = null; // {vx, vy}: coasting after a flick, screen px per second (glideFrom)
+    // Where the centre may go, {x0, y0, x1, y1} km: the world, until a page with more around it says otherwise
+    // (main.js: Earth around an edition's map). null: anywhere.
+    this.bounds = { x0: 0, y0: 0, x1: worldW, y1: worldH };
   }
 
   resize(w, h) {
@@ -174,8 +177,10 @@ export class Camera {
   }
 
   clamp() {
-    this.x = Math.min(this.worldW, Math.max(0, this.x));
-    this.y = Math.min(this.worldH, Math.max(0, this.y));
+    const b = this.bounds;
+    if (!b) return;
+    this.x = Math.min(b.x1, Math.max(b.x0, this.x));
+    this.y = Math.min(b.y1, Math.max(b.y0, this.y));
   }
 
   view() {
