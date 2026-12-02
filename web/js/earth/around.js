@@ -7,11 +7,13 @@
 //   pure()         true for a view that shows nothing but the page's own map, which the page then draws alone, as
 //                  it did before there was anything around it;
 //   pick()         the other edition, or the country without one, at a point;
+//   nameAt()       the edition whose name is under the pointer, far out where each country carries its name;
 //   arrival()      where that edition's own page opens so that the map stays where it is;
 //   drawMarks(), drawPlates(), minimap()   the per-frame marks, the other editions' city plates, the small map.
 import { drawBanners } from "../render/banners.js";
 import { hexPath } from "../render/map.js";
-import { NAME_UNTIL_PX, THUMB_BELOW_RPX, createPainter, drawThumb } from "./render.js";
+import { LABEL_FONT } from "../world.js";
+import { NAME_UNTIL_PX, THUMB_BELOW_RPX, createPainter, drawThumb, nameStyle } from "./render.js";
 import { loadScene, ownHexes, ownPlace, pickAt } from "./scene.js";
 
 /** The hex radius the banners' zoom steps are worked out for, whatever a chart's own (render/banners.js). */
@@ -244,7 +246,7 @@ export function createAround(scene, w) {
   function drawMarks(ctx, cam, dpr, hit) {
     if (!hit) return;
     const s = cam.scale;
-    if (hit.kind === "edition") {
+    if (hit.kind === "edition" || hit.kind === "own") {
       toChart(ctx, hit.chart, cam, dpr);
       const path = frontierOf(hit.edition);
       ctx.lineJoin = "round";
@@ -405,24 +407,38 @@ export function createAround(scene, w) {
     return { x0: b[0] - m - ox, y0: b[1] - m - oy, x1: b[2] + m - ox, y1: b[3] + m - oy };
   };
   const whole = boxOf(scene.editions);
+
+  // The editions' names as paintNames() sets them, measured for picking.
+  let measurer = null;
+  const NAME_PICKED_FROM = 0.4; // a name fading out is no longer a target below this much of it
   /**
-   * What "Earth" frames on a screen with `width` × `height` css px for the map: every edition, where they stay a
-   * readable size; on a narrow screen (a phone held upright) the page's own edition and the ones joined to it.
+   * The edition whose name is at the screen point (mx, my): far out, where each country is small on screen, its name
+   * is the mark to find it by and to click. The box around a name is at least 32 px tall, for a finger. `ownName`
+   * (0…1): how much of the page's own edition's name shows (paint()'s ownName). Null where no name is.
    */
-  function earthBox(width, height) {
-    const s = Math.min(width / (whole.x1 - whole.x0), height / (whole.y1 - whole.y0));
-    const largest = Math.max(...scene.editions.map((e) => (e.box[2] - e.box[0]) * s));
-    return largest >= 150 || home.editions.length < 2 ? whole : boxOf(home.editions);
+  function nameAt(mx, my, cam, ownName = 1) {
+    for (const ed of scene.editions) {
+      const { text, px, gap, alpha } = nameStyle(ed, cam.scale);
+      if (alpha * (ed === scene.current ? ownName : 1) < NAME_PICKED_FROM) continue;
+      measurer ??= document.createElement("canvas").getContext("2d");
+      measurer.font = `bold ${px.toFixed(1)}px ${LABEL_FONT}`;
+      const half = (measurer.measureText(text).width + gap * text.length) / 2 + 6;
+      const tall = Math.max(32, px + 12) / 2;
+      const [sx, sy] = cam.toScreen(ed.centre[0] - ox, ed.centre[1] - oy);
+      if (Math.abs(mx - sx) <= half && Math.abs(my - sy) <= tall) return ed;
+    }
+    return null;
   }
 
   return {
     scene, painter, origin: [ox, oy],
     /** The plane, in the page's km: as far as the camera may go. */
     bounds: { x0: -ox, y0: -oy, x1: scene.plane.width - ox, y1: scene.plane.height - oy },
-    whole, earthBox,
+    /** What "Earth" frames: every edition, with a little of the sea and the lands around them, in the page's km. */
+    whole,
     /** The other editions, in the menu's order. */
     others: scene.editions.filter((ed) => ed !== scene.current),
-    pure, paint, pick, arrival, named, drawMarks, drawPlates, minimap,
+    pure, paint, pick, nameAt, arrival, named, drawMarks, drawPlates, minimap,
     /** For tests: the page's own hexes left to another edition's map (1), and the chart's hex of one of the page's. */
     given, chartCell,
   };

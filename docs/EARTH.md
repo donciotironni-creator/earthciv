@@ -23,12 +23,18 @@ editions"), and so does the world map's list of editions.
 - **The other lands**: countries near an edition as flat outlines, the rest of the world as dim coarse hexes. No
   map ends in a straight edge: each country's hexes fade out a short way off its land.
 - **Another edition's land answers the pointer**: its region or city, and whose it is. A click opens that edition's
-  page with that region or city selected and the place under the pointer still under it. On a touch screen a tap
-  shows a card with a button for that, so no tap leaves the page by accident.
+  page with that region or city selected and the place under the pointer still under it; a city then comes to the
+  middle of the map beside its panel, as a click on one of the page's own cities brings it (and on a phone so does a
+  region, which the bottom sheet would hide). From far out, where that edition is drawn smaller than its own page's
+  home view by `FAR_OUT` (main.js), its page opens on the place instead, as a link to it would: the zoom of half the
+  world is no use there. On a touch screen a tap shows a card with a button for all this, so no tap leaves the page
+  by accident. One Back returns to the page the click came from.
 - **A country without an edition** lights up under the pointer; a click shows a card that leads to its place on the
   world map, where its community maps are.
-- **Far out**, where a country is small on screen, it carries its name and only its capital keeps a plate. The
-  minimap shows the whole world once the view has left the edition's own map. `E` flies out to every edition.
+- **Far out**, where a country is small on screen, it carries its name and only its capital keeps a plate. A name
+  stays readable however small its country (Malaysia on a phone is a few pixels wide), and it is what to point at:
+  another edition's name opens that edition, the page's own flies back to its map. The minimap shows the whole
+  world once the view has left the edition's own map. `E` flies out to every edition, on a phone too.
 - **Search** finds the other editions' cities and regions too, after the page's own; picking one opens its edition.
 - **No figures side by side.** The editions' numbers come from different statistical offices and years. Every
   figure on the page is the current edition's; of another edition's city the pointer shows its population with its
@@ -255,10 +261,12 @@ What `main.js` does with it:
   world called in the middle, clipped to its map less the hexes its chart has from another edition, and cut by the
   chart's fog. A view inside that (`around.pure()`) skips all of it. The camera may go anywhere on the plane and out
   to every edition at once.
-- **The pointer.** Where the page has no land of its own, `around.pick()` says what is there. Another edition's land
-  opens `?country=<id>#state=…&at=x,y,0&px=<scale>` (or `#city=…`): `at` is the centre in that edition's own km,
-  worked out from the chart's `to` grid so that the point clicked stays where it is, and `px` (css px per km) the
-  zoom, which that page reads once.
+- **The pointer.** Far out, `around.nameAt()` says whose name is under the pointer. Where the page has no land of
+  its own, `around.pick()` says what is there. Another edition's land opens
+  `?country=<id>#state=…&at=x,y,0&px=<scale>` (or `#city=…`): `at` is the centre in that edition's own km, worked
+  out from the chart's `to` grid so that the point clicked stays where it is, and `px` (css px per km) the zoom. That
+  page reads `px` once, on arrival, and leaves it out of the address it writes next, in the same history entry: it is
+  registered as a transient key (`app/api.js`). Its name opens `?country=<id>`, the edition's home view.
 - **The app object** has `earth` (the object `around.js` returns, null until loaded and where there is none),
   `earthState` (`"loading"`, then `"ready"` or `"none"`), `showEarth()`, and the `"earth"` event.
 
@@ -266,8 +274,8 @@ What `main.js` does with it:
 its menu entry and its row on the world map call `showEarth()`, and are a link to `?map=earth` where there is no
 edition's page to fly out.
 
-**Addresses.** `?map=earth` opens the default edition's page and flies out to the whole map (on a phone held
-upright: to the edition and the ones joined to it); `?map=earth&country=ca` does it on Canada's. Its title and
+**Addresses.** `?map=earth` opens the default edition's page and flies out to every edition, at every screen size;
+`?map=earth&country=ca` does it on Canada's. Its title and
 canonical address are Earth's, and `sitemap.xml` lists it. Earth was a page of its own for a day (30 November
 2026), with addresses such as `?map=earth#city=ca.ca-535`: those become the address of the edition they name, on
 that place (`adoptEarthLink` in `web/js/app/urlstate.js`).

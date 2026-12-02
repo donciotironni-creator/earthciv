@@ -210,7 +210,7 @@ async function main() {
         // A lens is this edition's figures: the other editions' terrain steps back, so it is not read as values.
         dim: state.lens ? LENS_DIM : 0,
         // This edition's own name goes across its land only well out of its home view (FAR_OUT of the fit).
-        ownName: 1 - Math.min(1, Math.max(0, (s / fitScale() - FAR_OUT) / 0.15)),
+        ownName: ownNameShown(s),
       });
     } else drawStatic(cctx, vp, w, { ...own, edgeFog: !around });
     cache.hits = { resources: hitsOut.resources || [] };
@@ -756,14 +756,19 @@ async function main() {
       const city = p.city ? cities.find((c) => c.id === p.city) : null;
       const sIdx = p.state ? stateFromHash(p.state) : -1;
       stateHashRef = sIdx >= 0 ? { idx: sIdx, raw: p.state } : null;
+      // A view handed over by another edition's page (farUrl): its zoom, in this map's css px per km. Handed over
+      // from far out, where it shows this country small, the page opens as a plain link to the place does instead:
+      // on the place, beside its panel, not on half the world with the place under the panel.
+      const handed = initial && p.at ? handedScale() : null;
+      const at = handed != null && handed < fitScale() * FAR_OUT ? null : p.at;
       if (city) {
-        if (city !== state.selectedCity) selectCity(city, { fly: !p.at });
+        if (city !== state.selectedCity) selectCity(city, { fly: !at });
       } else if (sIdx >= 0) {
-        if (sIdx !== state.selectedState) selectState(sIdx, { fly: !p.at });
+        if (sIdx !== state.selectedState) selectState(sIdx, { fly: !at });
       } else if (state.selectedCity || state.selectedState != null) clearSelection();
-      if (p.at) {
-        const [x, y, z] = p.at;
-        const scale = fitScale() * 2 ** z;
+      if (at) {
+        const [x, y, z] = at;
+        const scale = handed ?? fitScale() * 2 ** z;
         if (initial) {
           cam.stop();
           cam.x = x;
@@ -773,6 +778,12 @@ async function main() {
           cam.clamp();
         } else cam.flyTo(x, y, scale, 650);
         userMoved = true;
+        // From there, a city handed over comes to the middle of the map beside its panel, as a click on one of this
+        // map's own cities brings it; on a phone so does a region, which the bottom sheet would hide.
+        if (handed != null) {
+          if (city) focusCity(city);
+          else if (sIdx >= 0 && isMobile()) focusState(sIdx);
+        }
       } else if (!initial && !city && sIdx < 0) {
         const h = homeView();
         cam.flyTo(h.x, h.y, h.s, 650);
@@ -782,19 +793,14 @@ async function main() {
     },
   });
 
-  // px = css px per km: the zoom of a view handed over by another edition's page (openFar below), whose own zoom
-  // levels are relative to another map's fit. Read once, on arrival; the next link is written with `at` alone.
-  url.register("px", {
-    get: () => null,
-    set(v) {
-      const s = Number(v);
-      if (!(s > 0) || !Number.isFinite(s) || !(cam.w > 160)) return;
-      cam.stop();
-      cam.scale = Math.min(cam.maxScale, Math.max(1e-4, s));
-      userMoved = true;
-      requestDraw();
-    },
-  });
+  // px = css px per km: the zoom of a view handed over by another edition's page (farUrl below), whose own zoom
+  // levels are relative to another map's fit. apply() reads it once, on arrival; the address then drops it, in the
+  // same history entry, so that one Back returns to the page it came from.
+  url.register("px", { get: () => null, set() {}, transient: true });
+  function handedScale() {
+    const s = Number(url.value("px"));
+    return s > 0 && Number.isFinite(s) ? s : null;
+  }
 
   // --- top bar, search, share, help ------------------------------------------------------------------------------
   const setBtn = (id, html) => {
@@ -1088,7 +1094,14 @@ async function main() {
 
   // --- beyond this edition's land: the other editions, and the countries without one (earth/around.js) ------------
   const farPlate = (mx, my) => farHits.find((h) => mx >= h.x && mx <= h.x + h.w && my >= h.y && my <= h.y + h.h)?.city;
-  /** What of Earth is under a screen point, where this edition has no land of its own: around.pick()'s hit, or null. */
+  /** How much of this edition's own name shows across its land at scale `s` (paint()'s ownName): only well out. */
+  function ownNameShown(s) {
+    return 1 - Math.min(1, Math.max(0, (s / fitScale() - FAR_OUT) / 0.15));
+  }
+  /**
+   * What of Earth is under a screen point: another edition's city plate or, far out, an edition's name (this
+   * edition's own is {kind: "own"}); else, where this edition has no land of its own, around.pick()'s hit; or null.
+   */
   function farAt(mx, my) {
     if (!around || modes.mode) return null;
     const plate = farPlate(mx, my);
@@ -1097,6 +1110,10 @@ async function main() {
         kind: "edition", edition: plate.edition, chart: plate.chart, cell: plate.cell, owner: plate.chart.w.raw.owner[plate.cell],
         region: plate.chart.w.raw.states[plate.chart.w.raw.owner[plate.cell]] || null, city: plate,
       };
+    }
+    const named = around.nameAt(mx, my, cam, ownNameShown(cam.scale));
+    if (named) {
+      return { kind: named === around.scene.current ? "own" : "edition", edition: named, chart: named.chart, cell: -1, owner: -1, region: null, city: null };
     }
     const cell = cellAt(mx, my);
     if (cell >= 0 && w.raw.owner[cell] >= 0) return null;
@@ -1111,17 +1128,27 @@ async function main() {
   }
   /** The tooltip's lines for a far hit; `hint`: what a click does (left out of a card that has a button for it). */
   function farTip(hit, hint = true) {
+    // An edition's flag, as the map menu shows it (the United States' emblem is a star, which a plate uses for a capital).
+    const ed = hit.edition, flag = ed ? editionIcon(ed) : "", emblem = flag ? `${esc(flag)} ` : "";
+    if (hit.kind === "own") {
+      return `<b>${emblem}${esc(ed.name)}</b><br><span class="muted">The map you are on</span>`
+        + (hint ? `<br><span class="muted">Click to go back to it</span>` : "");
+    }
+    if (hit.kind === "edition" && !hit.city && !hit.region) {
+      return `<b>${emblem}${esc(ed.name)}</b><br><span class="muted">EarthCiv edition</span>`
+        + (hint ? `<br><span class="muted">Click to open it</span>` : "");
+    }
     if (hit.kind === "land") {
       // A part of an edition's country that its map leaves out (Alaska, on the United States' or any other page).
-      const ed = hit.edition, mine = ed?.id === EDITION_ID;
+      const mine = ed?.id === EDITION_ID;
       return `<b>${esc(hit.land.name)}</b><br><span class="muted">${mine ? "Beyond this edition's map" : ed ? `Beyond the ${esc(ed.name)} edition's map` : "No EarthCiv edition yet"}</span>`
         + (hint && !mine ? `<br><span class="muted">Click for ${ed ? "that edition" : "its maps"}</span>` : "");
     }
-    const ed = hit.edition, c = hit.city;
+    const c = hit.city;
     const head = c ? `<b>${esc(c.name)}</b>${c.population ? ` · ${popShort(c.population)}${ed.year ? ` (${ed.year})` : ""}` : ""}`
       : `<b>${esc(hit.region?.name || ed.name)}</b>`;
     const where = c ? [hit.region?.name, ed.name].filter(Boolean).join(", ") : `${ed.terms?.region?.one || "Region"} of ${ed.the || ed.name}`;
-    return `${head}<br><span class="muted">${ed.emblem ? `${esc(ed.emblem)} ` : ""}${esc(where)}</span>`
+    return `${head}<br><span class="muted">${emblem}${esc(where)}</span>`
       + (hint ? `<br><span class="muted">Click to open ${esc(c ? c.name : hit.region?.name || ed.name)} in the ${esc(ed.name)} edition</span>` : "");
   }
   /** The address of another edition's page that shows the place under (mx, my) where it is on screen now. */
@@ -1149,7 +1176,8 @@ async function main() {
    *  for a country without an edition, whose maps are on the world map. */
   function showFarCard(hit, mx, my) {
     const name = hit.kind === "land" ? hit.land.name : hit.city?.name || hit.region?.name || hit.edition.name;
-    const open = hit.kind === "edition" ? { label: `Open ${name} in the ${hit.edition.name} edition`, run: () => openFar(hit, mx, my) }
+    const open = hit.kind === "edition" && !hit.city && !hit.region ? { label: `Open the ${name} edition`, run: () => openFar(hit, mx, my) }
+      : hit.kind === "edition" ? { label: `Open ${name} in the ${hit.edition.name} edition`, run: () => openFar(hit, mx, my) }
       : hit.edition?.id === EDITION_ID ? null // this edition's own country, beyond its map: nowhere to go
         : hit.edition ? { label: `Open the ${hit.edition.name} edition`, run: () => openFar(hit, mx, my) }
           : { label: `See ${name} on the world map`, run: () => location.assign(worldUrl(hit.land.id)) };
@@ -1339,6 +1367,14 @@ async function main() {
       if (events.emit("mapclick", ev)) return;
       if (modes.mode && layerClick()) return;
       if (far) {
+        // This edition's own name, far out: back to its map.
+        if (far.kind === "own") {
+          tapCard.hide();
+          setFarHover(null);
+          app.home();
+          url.schedule();
+          return;
+        }
         // Another edition's land opens that edition's page where the map is. A finger first gets a card that says
         // so, as does any click on a country without an edition.
         if (e.pointerType !== "mouse" || far.kind === "land") showFarCard(far, mx, my);
@@ -1456,11 +1492,10 @@ async function main() {
   document.addEventListener("visibilitychange", () => !document.hidden && resize());
 
   // --- Earth around this map ---------------------------------------------------------------------------------------
-  /** Fly out until every edition is in view. False while Earth has not loaded (or there is none). */
+  /** Fly out until every edition is in view, on a phone too. False while Earth has not loaded (or there is none). */
   function showEarth(ms = 900) {
     if (!around) return false;
-    const a = visibleArea();
-    const b = around.earthBox(a.x1 - a.x0, a.y1 - a.y0);
+    const b = around.whole;
     fitBounds(b.x0, b.y0, b.x1, b.y1, { padLeft: 28, padRight: 28, padTop: 20, padBottom: isMobile() ? 20 : 34, ms });
     return true;
   }
