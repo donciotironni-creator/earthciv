@@ -628,6 +628,25 @@
       "github_stars_checked": "2026-11-27"
     },
     {
+      "id": "csciv",
+      "name": "Slovakia and Czechia (csciv)",
+      "emblem": "🇸🇰",
+      "status": "live",
+      "scope": "multi",
+      "region": "Europe",
+      "countries": ["SK", "CZ"],
+      "center": [17.5, 48.4],
+      "languages": ["en"],
+      "license": "MIT",
+      "repo": null,
+      "author": "Rudolf Glasnak",
+      "author_github": null,
+      "url": "https://rudolf.bio/csciv/",
+      "embed": true,
+      "description": "Slovakia and Czechia on 3 km hexes with every municipality: census 2021 yields, 60 lenses, housing prices, commuting routes, castles and parks, from ŠÚ SR, ČSÚ, Eurostat, Copernicus and OpenStreetMap.",
+      "based_on": "europeciv"
+    },
+    {
       "id": "serbiaciv",
       "name": "Serbia (serbiaciv)",
       "emblem": "🇷🇸",
