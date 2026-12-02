@@ -56,7 +56,7 @@ folder it is run in; from anywhere else the site would upload without its Functi
 ## Checks after a deploy
 
 - https://earthciv.org/ opens on the world map. Clicking a country opens its card; the Play buttons open the United
-  States (`?country=us`) and Canada (`?country=ca`), and the World button in each edition brings the world map back.
+  States (`?country=us`) and Canada (`?country=ca`), and the Maps button in each edition brings the world map back.
 - Beside the world map, under "EarthCiv editions", every edition has the same row, with its maker's picture and
   X handle. A row opens its edition.
 - An old link without `?country=`, such as https://earthciv.org/#city=35620, still opens the United States.

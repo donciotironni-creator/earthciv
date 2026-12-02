@@ -6,7 +6,7 @@ This copy extends [usaciv](https://karpathy.ai/usaciv), the original project by 
 
 The deployed site opens on the world map (`data-home="world"` in `web/index.html`); Canada's Play button there opens
 `?country=ca`. Inside an edition, the map menu at the top left names the edition and opens any other map: the
-United States (`?country=us`), or a community map, which shows the same menu above it. The World button beside it
+United States (`?country=us`), or a community map, which shows the same menu above it. The Maps button beside it
 opens the world map. The country parameter is kept in shared links.
 
 Run `uv run python -m pipeline serve` from the project root and open [the local site](http://127.0.0.1:8765/).

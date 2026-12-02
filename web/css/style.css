@@ -52,7 +52,7 @@ svg.icon { display: inline-block; flex: none; }
 .brand { position: relative; font-family: var(--serif); font-weight: bold; font-size: 13px; letter-spacing: .07em; text-transform: uppercase; color: var(--gold-bright); white-space: nowrap; display: inline-flex; align-items: center; flex: none; }
 /* The map menu (ui/mapPicker.js) stays visibly framed and labelled at every viewport size: a gold-bordered selector
    pill that names the map on screen, its icon first (a flag, then "UNITED STATES"), with a crisp dropdown chevron,
-   paired with the "World" pill. An edition's top bar and the bar above a community map (css/ports.css) show the same
+   paired with the "Maps" pill. An edition's top bar and the bar above a community map (css/ports.css) show the same
    one, and it lists the same maps in both. A name too long for its bar is cut short with an ellipsis. */
 .map-picker {
   -webkit-appearance: none; appearance: none; margin: 0; height: 28px; padding: 0 26px 0 10px; min-width: 0; max-width: 100%;

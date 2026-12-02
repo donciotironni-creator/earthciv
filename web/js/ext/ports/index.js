@@ -2,7 +2,8 @@
 // edition and community map ("port") of a country.
 //
 //   * On a page with <html data-home="world"> the bare address opens straight onto it (app/home.js, ./home.js).
-//     Inside an edition, the "World" button beside the map menu opens it over the map (app mode "ports").
+//     Inside an edition, the "Maps" button beside the map menu opens it over the map (app mode "ports"). It is not
+//     called "World", which a visitor could not tell from Earth.
 //   * The map menu (ui/mapPicker.js) lists the world map, Earth, the EarthCiv editions and every community map that
 //     opens inside EarthCiv. It is the same menu in an edition's top bar and in the bar above an open community map,
 //     so any map is one pick away from any other.
@@ -59,7 +60,7 @@ const DATA_URL = new URL("../../../data/", import.meta.url);
 const CSS_HREF = new URL("../../../css/ports.css?v=20261201a", import.meta.url).href;
 const CUSTOM_KEY = "earthciv.customPorts.v1";
 const MINE_KEY = "earthciv.myCountry.v1"; // the country a visitor picked as theirs in World Rankings ("none": none)
-const CATALOG_PORT_COUNT = 87; // maps in ports.json, shown on the World button before it loads (tests/test_ports.py)
+const CATALOG_PORT_COUNT = 87; // maps in ports.json, shown on the Maps button before it loads (tests/test_ports.py)
 const WORLD_VALUE = "__ports__"; // the map menu's entry for the world map (no map has this id)
 const RATING_BAR = "(min-width: 701px)"; // where a map's bar has room for its stars (css/ports.css hides .rt-bar below)
 // The site's own address (where index.html is), and whether it was built with each map's own page (/map/<id>/,
@@ -303,16 +304,17 @@ export function install(app) {
   const editionName = editionUnder?.name || "the map";
   const editionEmblem = editionUnder?.emblem || "★";
 
-  // The World button, beside the map menu in an edition's top bar and above an open community map. Its badge says how
-  // many maps the world view lists (the catalog's own count once it has loaded).
-  const LAUNCH_HTML = `${GLOBE_SVG}<span class="ports-launch-lbl">World</span><span class="ports-launch-count" aria-hidden="true"></span>`;
+  // The Maps button, beside the map menu in an edition's top bar and above an open community map: the way to the world
+  // map and every map on it. Its badge says how many maps the world view lists (the catalog's own count once it has
+  // loaded). Its word is not "World": the menu's next entry is Earth, and the two words would say the same thing.
+  const LAUNCH_HTML = `${GLOBE_SVG}<span class="ports-launch-lbl">Maps</span><span class="ports-launch-count" aria-hidden="true"></span>`;
   function syncLaunchCount() {
     const n = basePorts.length ? allPorts().length : CATALOG_PORT_COUNT + customPorts.length;
     for (const btn of document.querySelectorAll(".ports-launch")) {
       const badge = btn.querySelector(".ports-launch-count");
       if (badge) badge.textContent = String(n);
-      btn.title = `World map: pick any country (${n} maps)`;
-      btn.setAttribute("aria-label", `World map: pick any country, ${n} maps`);
+      btn.title = `All ${n} maps: pick any country on the world map`;
+      btn.setAttribute("aria-label", `All ${n} maps: pick any country on the world map`);
     }
   }
 
@@ -325,7 +327,7 @@ export function install(app) {
     const option = (value, label) => `<option value="${esc(value)}">${esc(label)}</option>`;
     const group = (label, options) => (options.length ? `<optgroup label="${esc(label)}">${options.join("")}</optgroup>` : "");
     const mapOption = (p) => option(p.id, menuLabel(iconOf(p), p.name));
-    return option(WORLD_VALUE, "🌍 World map")
+    return option(WORLD_VALUE, "🌍 All maps")
       + (EDITIONS.length > 1 ? option(EARTH_VALUE, EARTH_LABEL) : "")
       + group("EarthCiv editions", EDITIONS.map((e) => option(e.id, menuLabel(editionIcon(e), e.name))))
       + group("Community maps", all.filter((p) => p.status === "live" && p.embed && p.url).map(mapOption))
@@ -374,7 +376,7 @@ export function install(app) {
   }
 
   if (!home) {
-    // A prominent "World" button right beside the top-left map menu, at every screen width.
+    // A prominent "Maps" button right beside the top-left map menu, at every screen width.
     const topbar = document.getElementById("topbar");
     const switcher = topbar?.querySelector(".country-switcher");
     const brand = topbar?.querySelector(".brand");
@@ -390,7 +392,7 @@ export function install(app) {
       if (switcher) switcher.appendChild(btn);
       else brand.after(btn);
     } else {
-      btn = app.ui.addTopButton({ id: "btn-ports", label: "World", onClick: toggle });
+      btn = app.ui.addTopButton({ id: "btn-ports", label: "Maps", onClick: toggle });
       btn?.classList.add("ports-launch");
     }
     if (btn) {
@@ -400,7 +402,7 @@ export function install(app) {
       app.on("mode", ({ name }) => btn.setAttribute("aria-pressed", String(name === MODE)));
     }
     if (switcher) {
-      // After World, as in the bar above a community map: the edition's maker, then what kind of map it is. Both
+      // After Maps, as in the bar above a community map: the edition's maker, then what kind of map it is. Both
       // show once the list of maps is here, so neither moves the other.
       editionMaker = document.createElement("span");
       editionMaker.className = "map-maker";
@@ -2164,10 +2166,10 @@ export function install(app) {
 
   // --- the viewer: a community map open inside EarthCiv ------------------------------------------------------------
   // It brings its own top bar, so the viewer's bar is the only EarthCiv bar above it. That bar starts as an edition's
-  // top bar does: the map menu, which names the open map, then World.
+  // top bar does: the map menu, which names the open map, then Maps.
 
   // The menu is as wide as the open map's name. Where the bar is too narrow for that (a long name on a phone), it
-  // makes room a step at a time before the name is cut short (css/ports.css, data-tight): World drops its word, then
+  // makes room a step at a time before the name is cut short (css/ports.css, data-tight): Maps drops its word, then
   // its count, then the menu gives up some padding and its letter spacing. Every call starts again from the full
   // bar, so the result depends on the bar's width and the name alone.
   function fitViewerBar() {
