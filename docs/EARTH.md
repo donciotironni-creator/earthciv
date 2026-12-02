@@ -270,7 +270,7 @@ What `main.js` does with it:
 - **The app object** has `earth` (the object `around.js` returns, null until loaded and where there is none),
   `earthState` (`"loading"`, then `"ready"` or `"none"`), `showEarth()`, and the `"earth"` event.
 
-`ext/ports` (the map menu, the World button, the world view) knows Earth only as a view of the edition underneath:
+`ext/ports` (the map menu, the Maps button, the world view) knows Earth only as a view of the edition underneath:
 its menu entry and its row on the world map call `showEarth()`, and are a link to `?map=earth` where there is no
 edition's page to fly out.
 

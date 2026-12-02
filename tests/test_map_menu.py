@@ -42,7 +42,7 @@ class MapMenuTest(unittest.TestCase):
 
     def test_an_editions_top_bar_and_a_community_maps_bar_carry_the_same_menu(self):
         # The same control in both places: a <select class="map-picker"> inside .country-switcher > .brand, followed
-        # by the World button. css/style.css styles it by its class, so the two cannot drift apart.
+        # by the Maps button. css/style.css styles it by its class, so the two cannot drift apart.
         html = read("index.html")
         self.assertRegex(html, r'<div class="country-switcher"[^>]*>\s*<div class="brand">\s*<select id="country-picker" class="map-picker"')
         self.assertRegex(self.ports, r'<div class="country-switcher"[^>]*>\s*<div class="brand">\s*<select id="ports-vswitch" class="map-picker"')
@@ -80,7 +80,7 @@ class MapMenuTest(unittest.TestCase):
         m = re.search(r"function menuHtml\(\) \{\n(.*?)\n  \}\n", self.ports, re.S)
         self.assertIsNotNone(m, "menuHtml not found in web/js/ext/ports/index.js")
         body = m.group(1)
-        order = [body.index(s) for s in ('"🌍 World map"', "EARTH_LABEL", '"EarthCiv editions"', '"Community maps"', '"Your links"')]
+        order = [body.index(s) for s in ('"🌍 All maps"', "EARTH_LABEL", '"EarthCiv editions"', '"Community maps"', '"Your links"')]
         self.assertEqual(order, sorted(order))
         # An edition is listed exactly as main.js lists it before the community maps arrive, so the menu that names
         # the edition keeps its width.
@@ -108,6 +108,14 @@ class MapMenuTest(unittest.TestCase):
         # The page keeps its edition: Earth's address names it when it is opened from one.
         home = read("js", "app", "home.js")
         self.assertIn('if (id) target.searchParams.set("country", id);', home)
+
+    def test_the_way_to_the_world_map_is_called_maps_not_world(self):
+        # "World" beside "Earth" says the same thing twice, and a visitor cannot tell which is which. The button and
+        # the menu's first entry name what they open: every map, picked by country on the world map.
+        self.assertIn('<span class="ports-launch-lbl">Maps</span>', self.ports)
+        self.assertIn('label: "Maps", onClick: toggle', self.ports)
+        self.assertIn('option(WORLD_VALUE, "🌍 All maps")', self.ports)
+        self.assertNotRegex(self.ports, r'ports-launch-lbl">World<|label: "World"|"🌍 World map"')
 
     def test_an_edition_loads_the_list_of_maps_for_its_menu(self):
         # Inside an edition the community maps must be in the menu without the world map being opened first: the list

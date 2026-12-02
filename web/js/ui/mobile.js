@@ -1,9 +1,9 @@
 // Phones and touch screens. The top bar on phones (css/style.css, max-width 700px) is two fixed rows instead of one
-// sideways-scrolling strip: the map menu, World, the maker's account, a search button and a menu (Advisors, Share,
+// sideways-scrolling strip: the map menu, Maps, the maker's account, a search button and a menu (Advisors, Share,
 // Help, Almanac and any extension buttons) on top, the national yields below. This wires the parts CSS cannot:
 //  * the menu button and closing the menu;
 //  * the search field's close button (the field opens over the first row while it has focus);
-//  * dropping the word "World" and the map count, then the maker's name, when the first row is too narrow for them
+//  * dropping the word "Maps" and the map count, then the maker's name, when the first row is too narrow for them
 //    (and the map's star button, which keeps its size);
 //  * the map's Home button;
 //  * on iOS, stopping Safari from zooming the page into a text field or menu whose font is under 16 px.
@@ -11,7 +11,7 @@ import { icon } from "./icon.js";
 import { fitMenu } from "./mapPicker.js";
 
 const PHONE = "(max-width: 700px)";
-// The first row's classes for a narrow screen: World without its word and its map count, the maker's name cut short
+// The first row's classes for a narrow screen: Maps without its word and its map count, the maker's name cut short
 // or left out (css/ports.css).
 const TIGHT = ["tb-tight", "tb-tight-count", "tb-cut-maker", "tb-tight-maker"];
 const MAKER_MIN = 90; // px of chip: its picture and about 7 letters of the name
@@ -102,7 +102,7 @@ export function initMobile({ app } = {}) {
       if (el.contains(mapMenu) || el === world || el.classList.contains("map-maker") || !el.offsetWidth) continue;
       fixed += el.offsetWidth + inner;
     }
-    // World gives up its word and its map count together. Then the maker's name is cut short, and where less than
+    // Maps gives up its word and its map count together. Then the maker's name is cut short, and where less than
     // MAKER_MIN would be left of the chip, it shows the maker's picture alone.
     const room = avail - rest - menuWidth - inner - fixed; // for World and the maker after it
     const makerNeeds = makerWidth ? inner + makerWidth : 0;
