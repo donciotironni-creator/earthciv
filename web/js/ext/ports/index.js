@@ -721,19 +721,6 @@ export function install(app) {
     return `<li>${share ? `<div class="mk-map-row">${opener}${share}</div>` : opener}${stars ? `<div class="mk-map-stars">${stars}</div>` : ""}</li>`;
   }
 
-  function featuredCreatorHtml(makers) {
-    const maker = makers.find((entry) => entry.ports.some((port) => port.featured_creator === true))
-      || makers.find((entry) => !entry.original && !entry.house && entry.ports.some((port) => port.status === "live" && port.url));
-    if (!maker) return "";
-    return `<section class="featured-creator" aria-label="Featured creator">
-      <div class="featured-creator-heading">${avatarHtml(maker, "mk-av-lg")}<div>
-        <span class="featured-creator-label">Featured creator</span>
-        <div class="mk-line">${makerNameHtml(maker)}</div>
-      </div></div>
-      <ul class="featured-creator-maps">${maker.ports.map(makerMapLineHtml).join("")}</ul>
-    </section>`;
-  }
-
   function sourceCreditHtml(port) {
     const source = basePorts.find((entry) => entry.id === port.based_on);
     const maker = makerOf(source);
@@ -1932,7 +1919,6 @@ export function install(app) {
     if (!makers.length) return "";
     const faces = makers.filter((m) => !m.house).slice(0, FACES);
     return `<div class="wv-credit">
-        ${featuredCreatorHtml(makers)}
         ${todayHtml(featuredPort(basePorts, { day: dayNumber() }))}
         <button type="button" class="wv-makers" data-act="makers" aria-label="Map makers: the ${makers.length} makers of these maps">
           <span class="wv-makers-faces">${faces.map((m) => avatarHtml(m)).join("")}</span>
