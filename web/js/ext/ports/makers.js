@@ -210,8 +210,8 @@ function portScopeRank(port) {
  *      (./rankingsRatings.js scoreOf). A map nobody has rated counts as START (3.00), where every map's score starts:
  *      a map rated above that comes before it, one rated below after it. So of two maps of the same kind and scope,
  *      the one placed higher in the Ratings tab comes first.
- *   4. Where the score does not decide: more ratings first, then GitHub stars, the featured creator flag, the
- *      catalog's own order and the name.
+ *   4. Where the score does not decide: more ratings first, then GitHub stars, the catalog's own order and the
+ *      name.
  *
  * @param {object[]} ports
  * @param {object} [options]
@@ -240,9 +240,6 @@ export function rankCountryPorts(ports, { ratingOf = () => ({ n: 0, sum: 0 }), c
     if (b.score !== a.score) return b.score - a.score;
     if (b.n !== a.n) return b.n - a.n;
     if (b.stars !== a.stars) return b.stars - a.stars;
-    const fa = a.port.featured_creator === true ? 1 : 0;
-    const fb = b.port.featured_creator === true ? 1 : 0;
-    if (fb !== fa) return fb - fa;
     if (orderById) {
       const oa = orderById.get(a.port.id) ?? 9999;
       const ob = orderById.get(b.port.id) ?? 9999;

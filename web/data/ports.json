@@ -177,8 +177,7 @@
       "embed": true,
       "description": "France drawn as a 4X strategy map using INSEE, CORINE land cover and public French datasets.",
       "author_twitter": "matheusnpu",
-      "author_twitter_source": "https://github.com/lmveprog",
-      "featured_creator": true
+      "author_twitter_source": "https://github.com/lmveprog"
     },
     {
       "id": "frciv-wu",

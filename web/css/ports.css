@@ -707,11 +707,6 @@ a.wv-fact:hover { border-color: var(--gold); background: rgba(201, 164, 92, .1);
 .pc-repo-stars { margin-top: 4px; cursor: default; }
 .rt[hidden] ~ .pc-repo-stars { margin-top: 9px; padding-top: 6px; border-top: 1px solid rgba(201, 164, 92, .18); }
 .mk-map-stars { padding: 2px 0 2px 8px; }
-.featured-creator { padding: 11px 10px; border-bottom: 1px solid rgba(201, 164, 92, .3); background: rgba(201, 164, 92, .08); }
-.featured-creator-heading { display: flex; gap: 10px; align-items: center; }
-.featured-creator-heading .mk-name { font: normal 15.5px/1.25 var(--serif); letter-spacing: .02em; color: var(--gold-bright); overflow-wrap: anywhere; }
-.featured-creator-label { display: block; margin-bottom: 2px; font: 600 9.5px/1.4 var(--sans); color: var(--gold); text-transform: uppercase; letter-spacing: .12em; }
-.featured-creator-maps { list-style: none; padding: 0; margin: 9px 0 0; display: flex; flex-direction: column; gap: 5px; }
 
 /* ---------- World Rankings (rankingsView.js): every country compared, a tab per group of measures ---------- */
 .ports-side { container: wvside / inline-size; } /* the panel's own width decides how much each row shows */
