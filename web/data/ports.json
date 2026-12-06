@@ -1333,6 +1333,25 @@
       "github_stars_checked": "2026-11-27"
     },
     {
+      "id": "civarg",
+      "name": "Argentina (civarg)",
+      "emblem": "🇦🇷",
+      "status": "live",
+      "scope": "country",
+      "region": "Americas",
+      "countries": ["AR"],
+      "center": [-58.4, -34.6],
+      "languages": ["es", "en"],
+      "license": "MIT",
+      "repo": "Manuel1Aguilar/civarg",
+      "author": "Manuel1Aguilar",
+      "url": "https://manuelaguil.ar/civarg/",
+      "embed": true,
+      "description": "Argentina on 10 km hexes, in Spanish and English, with a 1 km inset of Greater Buenos Aires: 37 lenses from Census 2022, registered jobs and wages, crops, cattle and climate, presidential results by departamento from 1983 to 2023, and IGN roads and rail.",
+      "github_stars": 0,
+      "github_stars_checked": "2026-12-06"
+    },
+    {
       "id": "peruciv",
       "name": "PerúCiv",
       "emblem": "🇵🇪",
