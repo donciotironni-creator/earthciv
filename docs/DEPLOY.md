@@ -60,9 +60,10 @@ folder it is run in; from anywhere else the site would upload without its Functi
 - Beside the world map, under "EarthCiv editions", every edition has the same row, with its maker's picture and
   X handle. A row opens its edition.
 - An old link without `?country=`, such as https://earthciv.org/#city=35620, still opens the United States.
-- https://earthciv.org/?country=us has Earth around it: zooming out shows Canada's hexes north of the border, Mexico
-  as an outline and the rest of the world as dim hexes. Dragging north from Detroit crosses into Ontario; a click
-  there opens https://earthciv.org/?country=ca with Ontario's panel and the map where it was.
+- https://earthciv.org/?country=us has Earth around it: zooming out shows Canada's hexes north of the border and all
+  other countries on Earth with crisp borders. Dragging north from Detroit crosses into Ontario; clicking Ontario
+  opens its panel in place (without reloading) with a Zoom in button and a link to open https://earthciv.org/?country=ca
+  at that spot.
 - https://earthciv.org/?map=earth opens the United States' page and flies out to every edition; "Earth: all
   editions" in the map menu does the same from any edition without a page load.
 - **Share → Copy link** on a city or a lens creates a `/share/` URL. Its HTML has the matching title and preview

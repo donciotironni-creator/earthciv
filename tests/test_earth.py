@@ -626,31 +626,33 @@ class EarthPageTest(unittest.TestCase):
         for gone in ("js/earth/main.js", "js/earth/details.js", "js/earth/minimap.js", "css/earth.css"):
             self.assertFalse((WEB / gone).exists(), f"web/{gone}: the page of its own that Earth was")
         main = read("js", "main.js")
-        self.assertIn('const { loadAround } = await import("./earth/around.js");', main)
+        self.assertIn('import("./earth/around.js")', main)
         self.assertIn("if (ON_EARTH && !userMoved) showEarth(", main)
         # Another edition's own page drops ?map=: it opens on that edition's home view, or where a click named.
         m = re.search(r"export function editionUrl\(.*?\n\}", home, re.S)
         self.assertIn('target.searchParams.delete("map");', m.group(0))
 
     def test_the_page_draws_its_own_map_and_earth_only_what_is_around_it(self):
-        # The lenses, panels, reports and figures are the page's own, for its own edition. What draws the others
-        # reads none of them, so no figure of one edition is ever set beside another's.
+        # The lenses, panels, reports and figures are the page's own, for its own edition. The scene/renderer
+        # modules read none of them, so no figure of one edition is ever set beside another's on the map.
         for name in ("around.js", "render.js", "scene.js", "fog.js"):
             src = read("js", "earth", name)
             with self.subTest(file=name):
                 for part in ("ext/advisors", "ui/yieldReport", "ui/lenses", "ui/infoPanel", "ui/cityPanel", "ui/statePanel", "app/edition"):
                     self.assertNotRegex(src, rf'from "[^"]*{part}', f"{name} reads {part}")
                 self.assertNotRegex(src, r"\.(gdp|median_income|unemployment|yields|jobs|growth)\b")
-        # A chart is drawn as terrain, whatever lens the page has on.
+        # Every chart draw uses terrain (lens: null), whatever lens the page has on.
         render = read("js", "earth", "render.js")
-        self.assertEqual(render.count("lens: null, showResources: false, edgeFog: false, labels,"), 2)
+        self.assertEqual(render.count("lens: null, showResources: false, edgeFog: false, labels"), 3)
         self.assertNotIn("lens:", render.replace("lens: null", ""))
         # The page draws its own map as before where nothing else is in view, and hands it to Earth elsewhere.
         main = read("js", "main.js")
-        self.assertIn("if (around && !around.pure(vp)) {", main)
+        self.assertIn("const onEarth = !!(around && !around.pure(vp));", main)
         self.assertIn("} else drawStatic(cctx, vp, w, { ...own, edgeFog: !around });", main)
-        # Another edition's land opens that edition's own page; it is never drawn with this page's figures.
-        self.assertIn("location.assign(farUrl(hit, mx, my));", main)
+        # Clicking any country or edition on Earth inspects it in-place rather than reloading into "Surveying the land…".
+        self.assertIn("selectFar(far, mx, my);", main)
+        self.assertNotIn("location.assign(farUrl(hit, mx, my));", main)
+        self.assertIn("openEditionUrl: () => farUrl(hit, mx, my)", main)
 
     def test_crossing_to_another_edition_lands_on_the_place_and_takes_one_back(self):
         # The page that opens reads the view it was handed once, and drops it from its address in the same history

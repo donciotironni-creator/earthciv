@@ -9,7 +9,8 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 
 import { adoptEarthLink } from "../../web/js/app/urlstate.js";
-import { buildScene, landAt, ownHexes, ownPlace, pickAt, rounded } from "../../web/js/earth/scene.js";
+import { buildScene, buildWorldCountries, landAt, ownHexes, ownPlace, pickAt, rounded, worldCountryAt } from "../../web/js/earth/scene.js";
+import { rankCountryPorts } from "../../web/js/ext/ports/makers.js";
 import { makeGrid } from "../../web/js/hex.js";
 
 const R = 25;
@@ -302,4 +303,44 @@ test("an edition joined to no other is all its own chart", () => {
   const na = scene.editionById.get("us").chart;
   assert.equal(na, scene.editionById.get("ca").chart);
   assert.ok(na.cities.some((c) => c.ed === "us") && na.cities.some((c) => c.ed === "ca"));
+});
+
+test("all world countries project onto Earth's plane with exact picking and map statuses", () => {
+  const earth = read("earth/earth.json");
+  const outlines = read("world-outlines.json");
+  const ports = read("ports.json").ports;
+  const parts = earth.scenes.us.map((id) => {
+    const entry = earth.charts.find((c) => c.id === id);
+    const body = read(`earth/${entry.file}`);
+    return { entry, body, world: body.world || read(entry.world) };
+  });
+  const scene = buildScene(earth, parts, "us", { outlines, ports });
+  assert.ok(scene.world, "scene.world is built when outlines are supplied");
+  assert.ok(scene.world.countries.length >= 200, "all countries on Earth are projected");
+  assert.equal(scene.world.byId.get("US").status, "merged");
+  assert.equal(scene.world.byId.get("CA").status, "merged");
+  assert.equal(scene.world.byId.get("MY").status, "merged");
+  assert.equal(scene.world.byId.get("FR").status, "live");
+  assert.ok(scene.world.byId.get("FR").ports.length >= 1);
+  // Greenland is drawn by the North America chart's near outlines, so it is skipped on the equirectangular plane.
+  assert.ok(scene.world.skipOnPlane.has("GL"));
+  // Exact country picking works across every continent.
+  for (const [iso, lon, lat] of [["FR", 2.2, 46.6], ["BR", -51.9, -14.2], ["AU", 134.5, -25.3], ["JP", 138.2, 36.2], ["NG", 8.7, 9.1]]) {
+    const [x, y] = scene.world.project(lon, lat);
+    const hit = pickAt(scene, x, y);
+    assert.equal(hit?.land?.id, iso, `${iso} at (${lon}, ${lat})`);
+  }
+  // Proximity tolerance picks tiny island/city-states near their coastlines too.
+  const sg = scene.world.byId.get("SG");
+  assert.ok(sg);
+  assert.equal(worldCountryAt(scene, sg.cx + 15, sg.cy + 15, 60)?.id, "SG");
+  // The world bounding box spans from the Americas to Oceania.
+  const [wx0, wy0, wx1, wy1] = scene.world.box;
+  assert.ok(wx1 - wx0 > 26000, "world width spans the globe");
+  assert.ok(wy1 - wy0 > 13000, "world height includes both hemispheres");
+  // Country-only community maps rank ahead of continent-wide maps (matching the world map).
+  const frRanked = rankCountryPorts(scene.world.byId.get("FR").ports, { catalogOrder: scene.world.ports });
+  assert.equal(frRanked[0].scope, "country", "France-only map ranks ahead of all-Europe maps");
+  const arRanked = rankCountryPorts(scene.world.byId.get("AR").ports, { catalogOrder: scene.world.ports });
+  assert.equal(arRanked[0].id, "civarg", "embeddable Argentina map ranks ahead of new-tab map");
 });

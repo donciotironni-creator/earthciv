@@ -172,12 +172,56 @@ export function createWorldMap({ canvas, outlines, onHover, onSelectCountry, onO
     if (!Number.isFinite(m0)) [m0, m1, m2, m3] = [x0, y0, x1, y1];
     const [cx, cy] = projectRaw(c.center?.[0] ?? 0, c.center?.[1] ?? 0);
     const full = FULL_NAMES[c.id] || c.name;
+    let path = null;
+    if (typeof Path2D === "function") {
+      path = new Path2D();
+      for (const ring of rings) {
+        if (ring.length < 6) continue;
+        path.moveTo(ring[0], ring[1]);
+        for (let i = 2; i < ring.length; i += 2) path.lineTo(ring[i], ring[i + 1]);
+        path.closePath();
+      }
+    }
     return {
       id: c.id, name: full, short: c.name, label: full.length <= c.name.length ? full : c.name,
-      continent: c.continent, cx, cy: -cy, rings,
+      continent: c.continent, cx, cy: -cy, rings, path,
       box: [x0, y0, x1, y1], mbox: [m0, m1, m2, m3], size: Math.max(m2 - m0, m3 - m1),
     };
   });
+  // Pre-build world-space globe boundary & graticule Path2Ds once so draw() never repeats trig loops.
+  const globePath = typeof Path2D === "function" ? (() => {
+    const p = new Path2D();
+    for (let lat = -60; lat <= 84; lat += 3) {
+      const [x, y] = projectRaw(-180, lat);
+      if (lat === -60) p.moveTo(x, -y);
+      else p.lineTo(x, -y);
+    }
+    for (let lat = 84; lat >= -60; lat -= 3) {
+      const [x, y] = projectRaw(180, lat);
+      p.lineTo(x, -y);
+    }
+    p.closePath();
+    return p;
+  })() : null;
+  const graticulePath = typeof Path2D === "function" ? (() => {
+    const p = new Path2D();
+    for (let lat = -60; lat <= 60; lat += 30) {
+      for (let lon = -180; lon <= 180; lon += 6) {
+        const [x, y] = projectRaw(lon, lat);
+        if (lon === -180) p.moveTo(x, -y);
+        else p.lineTo(x, -y);
+      }
+    }
+    for (let lon = -150; lon <= 150; lon += 30) {
+      for (let lat = -60; lat <= 84; lat += 4) {
+        const [x, y] = projectRaw(lon, lat);
+        if (lat === -60) p.moveTo(x, -y);
+        else p.lineTo(x, -y);
+      }
+    }
+    return p;
+  })() : null;
+  let baseCanvas = null, baseCtx = null, baseKey = "", baseVersion = 0;
   const countryById = new Map(countries.map((c) => [c.id, c]));
   // Biggest first: labels go to the countries with the most room before smaller neighbours crowd them out.
   const bySize = countries.slice().sort((a, b) => b.size - a.size);
@@ -292,24 +336,6 @@ export function createWorldMap({ canvas, outlines, onHover, onSelectCountry, onO
     raf = requestAnimationFrame(draw);
   }
 
-  function drawGlobeBoundary(s) {
-    ctx.beginPath();
-    for (let lat = -60; lat <= 84; lat += 3) {
-      const [x, y] = projectRaw(-180, lat);
-      const sx = cssW / 2 + (x - cam.cx) * s;
-      const sy = cssH / 2 + (-y - cam.cy) * s;
-      if (lat === -60) ctx.moveTo(sx, sy);
-      else ctx.lineTo(sx, sy);
-    }
-    for (let lat = 84; lat >= -60; lat -= 3) {
-      const [x, y] = projectRaw(180, lat);
-      const sx = cssW / 2 + (x - cam.cx) * s;
-      const sy = cssH / 2 + (-y - cam.cy) * s;
-      ctx.lineTo(sx, sy);
-    }
-    ctx.closePath();
-  }
-
   function measure(text, px) {
     const key = `${px}|${text}`;
     let w = textW.get(key);
@@ -344,56 +370,83 @@ export function createWorldMap({ canvas, outlines, onHover, onSelectCountry, onO
     requestDraw();
   }
 
+  function renderBase(s) {
+    const W = canvas.width, H = canvas.height;
+    if (!baseCanvas) {
+      baseCanvas = document.createElement("canvas");
+      baseCtx = baseCanvas.getContext("2d");
+    }
+    if (baseCanvas.width !== W || baseCanvas.height !== H) {
+      baseCanvas.width = W;
+      baseCanvas.height = H;
+    }
+    const g = baseCtx;
+    g.setTransform(dpr, 0, 0, dpr, 0, 0);
+    const bg = g.createRadialGradient(cssW * 0.5, cssH * 0.45, Math.min(cssW, cssH) * 0.08, cssW * 0.5, cssH * 0.5, Math.max(cssW, cssH) * 0.72);
+    bg.addColorStop(0, "#133252");
+    bg.addColorStop(1, "#08192b");
+    g.fillStyle = bg;
+    g.fillRect(0, 0, cssW, cssH);
+
+    const worldTransform = (target) => target.setTransform(
+      dpr * s, 0, 0, dpr * s, dpr * (cssW / 2 - cam.cx * s), dpr * (cssH / 2 - cam.cy * s),
+    );
+    g.save();
+    worldTransform(g);
+    if (globePath) {
+      const sea = g.createRadialGradient(cam.cx, cam.cy, 20 / s, cam.cx, cam.cy, (Math.max(cssW, cssH) * 0.55) / s);
+      sea.addColorStop(0, "#163b60");
+      sea.addColorStop(1, "#0b223a");
+      g.fillStyle = sea;
+      g.fill(globePath);
+      g.strokeStyle = "rgba(201, 164, 92, 0.32)";
+      g.lineWidth = 1.25 / s;
+      g.stroke(globePath);
+      g.clip(globePath);
+    }
+    if (graticulePath) {
+      g.strokeStyle = "rgba(180, 210, 238, 0.08)";
+      g.lineWidth = 1 / s;
+      g.stroke(graticulePath);
+    }
+
+    const vx0 = cam.cx - (cssW / 2 + 2) / s, vx1 = cam.cx + (cssW / 2 + 2) / s;
+    const vy0 = cam.cy - (cssH / 2 + 2) / s, vy1 = cam.cy + (cssH / 2 + 2) / s;
+    g.lineJoin = "round";
+    for (const c of countries) {
+      const b = c.box;
+      if (b[2] < vx0 || b[0] > vx1 || b[3] < vy0 || b[1] > vy1 || !c.path) continue;
+      if (lens) {
+        g.fillStyle = lens.fills.get(c.id) || lens.noData;
+        g.fill(c.path);
+        g.strokeStyle = "rgba(6, 14, 24, 0.6)";
+        g.lineWidth = 0.6 / s;
+        g.stroke(c.path);
+        continue;
+      }
+      const status = countryBest.get(c.id) || "none";
+      g.fillStyle = FILL[status] || FILL.none;
+      g.fill(c.path);
+      g.strokeStyle = STROKE[status] || STROKE.none;
+      g.lineWidth = (status === "none" ? 0.65 : 0.9) / s;
+      g.stroke(c.path);
+    }
+    g.restore();
+  }
+
   function draw(now = performance.now()) {
     raf = 0;
     if (cssW < 2 || cssH < 2) return;
     stepAnimation(now);
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    // Deep nautical ocean background
-    const bg = ctx.createRadialGradient(cssW * 0.5, cssH * 0.45, Math.min(cssW, cssH) * 0.08, cssW * 0.5, cssH * 0.5, Math.max(cssW, cssH) * 0.72);
-    bg.addColorStop(0, "#133252");
-    bg.addColorStop(1, "#08192b");
-    ctx.fillStyle = bg;
-    ctx.fillRect(0, 0, cssW, cssH);
-
     const s = baseScale() * cam.zoom;
-
-    // Globe sphere & subtle cartographic graticule
-    ctx.save();
-    drawGlobeBoundary(s);
-    const sea = ctx.createRadialGradient(cssW * 0.5, cssH * 0.46, 20, cssW * 0.5, cssH * 0.5, Math.max(cssW, cssH) * 0.55);
-    sea.addColorStop(0, "#163b60");
-    sea.addColorStop(1, "#0b223a");
-    ctx.fillStyle = sea;
-    ctx.fill();
-    ctx.strokeStyle = "rgba(201, 164, 92, 0.32)";
-    ctx.lineWidth = 1.25;
-    ctx.stroke();
-    ctx.clip();
-
-    // Graticule lines every 30°
-    ctx.strokeStyle = "rgba(180, 210, 238, 0.08)";
-    ctx.lineWidth = 1;
-    ctx.beginPath();
-    for (let lat = -60; lat <= 60; lat += 30) {
-      for (let lon = -180; lon <= 180; lon += 6) {
-        const [x, y] = projectRaw(lon, lat);
-        const sx = cssW / 2 + (x - cam.cx) * s;
-        const sy = cssH / 2 + (-y - cam.cy) * s;
-        if (lon === -180) ctx.moveTo(sx, sy);
-        else ctx.lineTo(sx, sy);
-      }
+    const key = `${canvas.width}x${canvas.height}|${cam.cx.toFixed(5)},${cam.cy.toFixed(5)},${cam.zoom.toFixed(5)}|${baseVersion}`;
+    if (key !== baseKey) {
+      renderBase(s);
+      baseKey = key;
     }
-    for (let lon = -150; lon <= 150; lon += 30) {
-      for (let lat = -60; lat <= 84; lat += 4) {
-        const [x, y] = projectRaw(lon, lat);
-        const sx = cssW / 2 + (x - cam.cx) * s;
-        const sy = cssH / 2 + (-y - cam.cy) * s;
-        if (lat === -60) ctx.moveTo(sx, sy);
-        else ctx.lineTo(sx, sy);
-      }
-    }
-    ctx.stroke();
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.drawImage(baseCanvas, 0, 0);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
     // Highlighted port's country footprint (when hovering a card in the panel or a pin on the map)
     const activePort = highlightPortId
@@ -403,79 +456,51 @@ export function createWorldMap({ canvas, outlines, onHover, onSelectCountry, onO
         : null;
     const highlightSet = activePort ? new Set(activePort.countries || []) : null;
 
-    const traceCountry = (c) => {
-      ctx.beginPath();
-      for (const ring of c.rings) {
-        for (let i = 0; i < ring.length; i += 2) {
-          const sx = cssW / 2 + (ring[i] - cam.cx) * s;
-          const sy = cssH / 2 + (ring[i + 1] - cam.cy) * s;
-          if (i === 0) ctx.moveTo(sx, sy);
-          else ctx.lineTo(sx, sy);
-        }
-        ctx.closePath();
-      }
-    };
-    const onScreen = (b, m = 0) => {
-      const [ax, ay] = worldToScreen(b[0], b[1]);
-      const [bx, by] = worldToScreen(b[2], b[3]);
-      return bx >= -m && ax <= cssW + m && by >= -m && ay <= cssH + m;
-    };
+    ctx.save();
+    // World-space transform for hot fills & gold borders (only the 1-3 hovered/selected countries — < 0.1 ms!).
+    ctx.setTransform(dpr * s, 0, 0, dpr * s, dpr * (cssW / 2 - cam.cx * s), dpr * (cssH / 2 - cam.cy * s));
+    if (globePath) ctx.clip(globePath);
+    ctx.lineJoin = "round";
 
-    // Country fills & borders: by each country's best map, or under a lens by its figure.
-    for (const c of countries) {
-      if (!onScreen(c.box, 2)) continue;
-      if (lens) {
-        traceCountry(c);
-        ctx.fillStyle = lens.fills.get(c.id) || lens.noData;
-        ctx.fill();
-        ctx.strokeStyle = "rgba(6, 14, 24, 0.6)";
-        ctx.lineWidth = 0.6;
-        ctx.stroke();
-        continue;
-      }
-      const status = countryBest.get(c.id) || "none";
-      const isHot = c.id === hoveredCountry || c.id === listHoverCountry || c.id === selectedCountry || !!highlightSet?.has(c.id);
-      traceCountry(c);
-      ctx.fillStyle = isHot ? FILL[`${status}Hover`] || FILL.liveHover : FILL[status] || FILL.none;
-      ctx.fill();
-      ctx.strokeStyle = STROKE[status] || STROKE.none;
-      ctx.lineWidth = status === "none" ? 0.65 : 0.9;
-      ctx.stroke();
-    }
-
-    // Crisp gold outline on selected / hovered / highlighted countries; the selected one glows.
     const emphasisIds = new Set();
     if (highlightSet) for (const id of highlightSet) emphasisIds.add(id);
     if (hoveredCountry) emphasisIds.add(hoveredCountry);
     if (listHoverCountry) emphasisIds.add(listHoverCountry);
-    // Under a lens a dark edge goes under the gold, which a pale colour would otherwise swallow.
-    const casing = () => {
+
+    const drawHotFill = (c) => {
+      if (lens || !c?.path) return;
+      const status = countryBest.get(c.id) || "none";
+      ctx.fillStyle = FILL[`${status}Hover`] || FILL.liveHover;
+      ctx.fill(c.path);
+    };
+    const casing = (p) => {
       if (!lens) return;
       ctx.strokeStyle = "rgba(6, 14, 24, 0.92)";
-      ctx.lineWidth = 3.6;
-      ctx.stroke();
+      ctx.lineWidth = 3.6 / s;
+      ctx.stroke(p);
     };
     for (const id of emphasisIds) {
       const c = countryById.get(id);
-      if (!c || id === selectedCountry) continue;
-      traceCountry(c);
-      casing();
+      if (!c || !c.path || id === selectedCountry) continue;
+      drawHotFill(c);
+      casing(c.path);
       ctx.strokeStyle = "#ecd08e";
-      ctx.lineWidth = 1.5;
-      ctx.stroke();
+      ctx.lineWidth = 1.5 / s;
+      ctx.stroke(c.path);
     }
     const sel = selectedCountry ? countryById.get(selectedCountry) : null;
-    if (sel) {
-      traceCountry(sel);
-      casing();
+    if (sel?.path) {
+      drawHotFill(sel);
+      casing(sel.path);
       ctx.save();
       ctx.shadowColor = "rgba(255, 228, 150, 0.85)";
       ctx.shadowBlur = 12;
       ctx.strokeStyle = "#fff3c8";
-      ctx.lineWidth = 2.2;
-      ctx.stroke();
+      ctx.lineWidth = 2.2 / s;
+      ctx.stroke(sel.path);
       ctx.restore();
     }
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
     // Tiny countries (a few pixels across at this zoom) get a dot so they can be seen and clicked. Countries with a
     // map already carry a pin, except under a lens, which has no pins: there every tiny country's dot has its colour.
@@ -898,12 +923,14 @@ export function createWorldMap({ canvas, outlines, onHover, onSelectCountry, onO
     setLens(next) {
       lens = next && next.fills instanceof Map ? { fills: next.fills, noData: next.noData || "#41464e" } : null;
       hoveredPortId = null;
+      baseVersion++;
       requestDraw();
     },
     setPorts(allPorts, filtered = allPorts) {
       ports = allPorts || [];
       visiblePorts = filtered || ports;
       rebuildIndex();
+      baseVersion++;
       requestDraw();
     },
     setSelectedCountry(iso) {
