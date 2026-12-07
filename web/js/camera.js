@@ -103,6 +103,14 @@ export class Camera {
     this.zoomTarget = null;
     this.glide = null;
     const s1 = this.clampScale(scale);
+    if (ms <= 0) {
+      this.flight = null;
+      this.x = x;
+      this.y = y;
+      this.scale = s1;
+      this.clamp();
+      return;
+    }
     const path = zoomPath(this.x, this.y, this.w / this.scale, x, y, this.w / s1);
     const dur = Math.min(Math.max(ms, 2400), Math.max(ms, path.S * 520));
     this.flight = { path, x1: x, y1: y, s1, t: 0, ms: Math.max(1, dur) };

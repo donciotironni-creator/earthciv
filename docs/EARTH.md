@@ -20,21 +20,22 @@ editions"), and so does the world map's list of editions.
   their larger cities where the page's own leave room. The line between two editions is a national border. A lens
   colours the current edition only: while one is on, the other editions lose their colour and step back, so their
   terrain is not read as values.
-- **The other lands**: countries near an edition as flat outlines, the rest of the world as dim coarse hexes. No
-  map ends in a straight edge: each country's hexes fade out a short way off its land.
-- **Another edition's land answers the pointer**: its region or city, and whose it is. A click opens that edition's
-  page with that region or city selected and the place under the pointer still under it; a city then comes to the
-  middle of the map beside its panel, as a click on one of the page's own cities brings it (and on a phone so does a
-  region, which the bottom sheet would hide). From far out, where that edition is drawn smaller than its own page's
-  home view by `FAR_OUT` (main.js), its page opens on the place instead, as a link to it would: the zoom of half the
-  world is no use there. On a touch screen a tap shows a card with a button for all this, so no tap leaves the page
-  by accident. One Back returns to the page the click came from.
-- **A country without an edition** lights up under the pointer; a click shows a card that leads to its place on the
-  world map, where its community maps are.
-- **Far out**, where a country is small on screen, it carries its name and only its capital keeps a plate. A name
-  stays readable however small its country (Malaysia on a phone is a few pixels wide), and it is what to point at:
-  another edition's name opens that edition, the page's own flies back to its map. The minimap shows the whole
-  world once the view has left the edition's own map. `E` flies out to every edition, on a phone too.
+- **All countries on Earth**: every country from `world-outlines.json` is projected onto the plane with crisp
+  national borders, a subtle strategy-game hex-grid texture, distinct styling and indicators for community-mapped
+  countries (`ports.json`), and zoom-adaptive country labels. No map ends in a straight edge: each edition's hexes
+  fade smoothly into its neighbours.
+- **In-place zoomed-out clicks (no page reload)**: clicking any country, edition, region, or city on Earth highlights
+  it and opens an in-place detail panel (`earth/inspector.js`) right over the live map — showing real figures
+  (World Bank indicators for countries, or that edition's own clearly-labelled figures & biggest cities), playable
+  community maps that launch directly in EarthCiv's viewer, a **Zoom in** button to fly into a narrower view, and an
+  explicit link when you want to switch into another edition's full lenses and advisors. Clicking in zoomed-out view
+  never triggers a page reload into "Surveying the land…".
+- **Zoom in for narrower detail**: zoomed-out views blit a pre-rendered world base layer and pre-baked fogged edition
+  mipmaps for smooth 60 fps panning and zooming. Zooming in seamlessly transitions to live bbox-culled vector borders,
+  more country labels, and full live hex art (`drawStatic`), rivers, terrain glyphs, regions, and city banners.
+- **Far out**, Earth frames all continents on the world map (including South America, Africa, Europe, Asia, and
+  Oceania), with readable edition and major country names. The minimap shows the whole world once the view has left
+  the edition's own map. `E` flies out to the whole world, on a phone too.
 - **Search** finds the other editions' cities and regions too, after the page's own; picking one opens its edition.
 - **No figures side by side.** The editions' numbers come from different statistical offices and years. Every
   figure on the page is the current edition's; of another edition's city the pointer shows its population with its
@@ -250,10 +251,11 @@ without `web/data/earth/`).
 
 | Module | What |
 | --- | --- |
-| `earth/scene.js` | The data as the page uses it: the scene's charts, editions and lands, which hexes are the page's own, what is at a point, and where a point is on another edition's own map |
+| `earth/scene.js` | The data as the page uses it: the scene's charts, editions, projected world countries (`world-outlines.json` + `ports.json`), which hexes are the page's own, exact country/hex picking, and where a point is on another edition's own map |
 | `earth/fog.js` | The distance fields and the two masks |
-| `earth/render.js` | The painter of the static layers: sea and far lands, near lands, each chart through `render/map.js`, the page's own map over its chart's hexes, the editions' names |
-| `earth/around.js` | What `main.js` asks: paint a view, is this view nothing but the page's own map, what is under the pointer, where does that edition's page open; and the marks, the other editions' plates and the minimap of the world |
+| `earth/render.js` | Multi-tier LOD painter: pre-rendered world base layer (switching to bbox-culled vector Path2Ds when zoomed in), pre-baked fogged edition mipmaps (switching to live `render/map.js` `drawStatic()` when zoomed in), and collision-checked country names |
+| `earth/around.js` | What `main.js` asks: paint a view, is this view nothing but the page's own map, what is under the pointer, framing boxes for any country/edition/region, cached Path2D marks, city plates, and the world minimap |
+| `earth/inspector.js` | In-place `#city-panel` inspector for clicked countries (World Bank figures + community maps) and clicked editions, regions, or cities (edition figures, top cities, zoom-in, and optional full-edition link) |
 
 What `main.js` does with it:
 

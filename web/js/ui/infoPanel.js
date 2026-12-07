@@ -143,30 +143,34 @@ export const popLine = (o, extra = "", nation = {}) =>
  */
 export function showPanel(spec) {
   const panel = panelEl();
+  const kindLabel = spec.kindLabel ?? (spec.kind === "state" ? TERMS.region.one : "City");
   panel.dataset.kind = spec.kind;
-  panel.setAttribute("aria-label", `${spec.kind === "state" ? TERMS.region.one : "City"}: ${spec.title}`);
+  panel.setAttribute("aria-label", `${kindLabel}: ${spec.title}`);
   panel.innerHTML = `
     <div class="sheet-grip" aria-hidden="true"></div>
     <div class="cp-head">
       <div class="stripe" style="background:${spec.stripe}"></div>
       <button class="icon-btn cp-close" aria-label="Close panel (Esc)" title="Close (Esc)">${icon("close", "✕", { size: 13 })}</button>
-      <div class="cp-kind">${spec.kind === "state" ? esc(TERMS.region.one) : "City"}</div>
+      <div class="cp-kind">${esc(kindLabel)}</div>
       <h2 class="cp-name">${spec.titleHtml ?? esc(spec.title)}</h2>
       ${spec.sub ? `<div class="cp-full">${spec.sub}</div>` : ""}
       ${spec.headExtra || ""}
     </div>
     ${spec.sections.filter(Boolean).map((s) => `<section class="cp-section"><h3>${s.title}</h3>${s.html}</section>`).join("")}
-    <div class="cp-foot">${spec.foot || ""} <a href="#" data-pedia>Almanac ›</a></div>`;
+    <div class="cp-foot">${spec.foot || ""}${spec.onPedia ? ' <a href="#" data-pedia>Almanac ›</a>' : ""}</div>`;
   panel.hidden = false;
   panel.scrollTop = 0;
   panel.classList.remove("dragging-sheet");
   panel.style.transform = "";
   document.body.classList.add("panel-open");
   panel.querySelector(".cp-close").onclick = spec.onClose;
-  panel.querySelector("[data-pedia]").onclick = (e) => {
-    e.preventDefault();
-    spec.onPedia?.();
-  };
+  const pediaLink = panel.querySelector("[data-pedia]");
+  if (pediaLink) {
+    pediaLink.onclick = (e) => {
+      e.preventDefault();
+      spec.onPedia?.();
+    };
+  }
   spec.wire?.(panel);
 }
 

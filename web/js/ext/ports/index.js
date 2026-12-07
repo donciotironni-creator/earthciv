@@ -2386,6 +2386,7 @@ export function install(app) {
         syncTitle();
         while (ready.length) ready.shift()();
         if (wanted && !openedDirect) openPortById(wanted);
+        else if (params?.country && !ui.activePortId) selectCountry(params.country, { focus: true });
       } catch (err) {
         console.error("world map failed to load", err);
         overlay.querySelector("#wv-side-content").innerHTML = `<div class="wv-pad"><p><b>Could not load the world map.</b></p>

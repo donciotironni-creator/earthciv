@@ -2,11 +2,11 @@
 // and what it answers there. The page keeps its own world, its own hexes and its own km: this module works in those
 // km too, and turns them into Earth's plane km (scene.js) by adding `origin`.
 //
-//   paint()        the static layers: the lands and the other editions (render.js), then the page's own map over
-//                  the hexes that are its own;
+//   paint()        the static layers: all world countries and the other editions (render.js), then the page's own
+//                  map over the hexes that are its own;
 //   pure()         true for a view that shows nothing but the page's own map, which the page then draws alone, as
 //                  it did before there was anything around it;
-//   pick()         the other edition, or the country without one, at a point;
+//   pick()         the other edition, or any country on Earth, at a point;
 //   nameAt()       the edition whose name is under the pointer, far out where each country carries its name;
 //   arrival()      where that edition's own page opens so that the map stays where it is;
 //   drawMarks(), drawPlates(), minimap()   the per-frame marks, the other editions' city plates, the small map.
@@ -22,6 +22,8 @@ const BANNER_RADIUS_KM = 25;
 const BANNER_MOST = 9;
 /** Where room is left, another edition's town gets a plate down to this many people, no smaller. */
 const FILL_FLOOR = 150000;
+/** Minimum on-screen width (css px) an edition must span before its capital plate appears (keeps world/phone views uncluttered). */
+const CAPITAL_MIN_WIDE_PX = 250;
 const HOLE_PAD = 1e7; // km: a rectangle that holds every map, for the clip that leaves hexes out (even-odd)
 
 export async function loadAround({ editionId, dataUrl, world, w }) {
@@ -56,8 +58,7 @@ export function createAround(scene, w) {
     holes.closePath();
   }
 
-  // The page's own map in small, a pixel to a hex in the colours it has now (a lens's too), for when its hexes are
-  // under a pixel across. The given hexes are left clear.
+  // The page's own map in small, a pixel to a hex in the colours it has now (a lens's too), for the minimap.
   let thumb = null, thumbSig = null;
   function ownThumb(sig) {
     if (thumb && thumbSig === sig) return thumb;
@@ -88,16 +89,25 @@ export function createAround(scene, w) {
 
   /**
    * Fill ctx's canvas with the view `vp` (the page's km): Earth, and over it the page's own map, which
-   * drawOwn(ctx) draws as it would alone (render/map.js drawStatic, no edge fog). `sig` names the colours of the
-   * page's map (the lens and its band), for the picture of it drawn when its hexes are under a pixel. `ownName`
+   * drawOwn(ctx, ownVp) draws as it would alone (render/map.js drawStatic, no edge fog). `sig` names the colours of
+   * the page's map (the lens and its band) so its pre-baked mipmap stays cached across pans and zooms. `ownName`
    * (0…1) holds back the page's own edition's name: the page shows it only well out of its home view. `dim` (0…1)
-   * sinks the other editions' hexes towards the sea: for while the page's own map wears a lens.
+   * sinks the other editions' hexes towards the sea while the page's own map wears a lens. `fast` prefers cached
+   * mipmaps during camera flight so animations stay at 60 fps.
    */
-  function paint(ctx, vp, drawOwn, { sig = "", labels = true, names = labels, ownName = 1, dim = 0, timings = null } = {}) {
+  function paint(ctx, vp, drawOwn, { sig = "", labels = true, names = labels, ownName = 1, dim = 0, fast = false, mip = drawOwn.length >= 2, timings = null } = {}) {
     const pv = toPlane(vp);
-    const k = vp.dpr * vp.s;
+    const ownClipped = (sx, targetVp) => {
+      const tk = targetVp.dpr * targetVp.s;
+      sx.save();
+      sx.setTransform(tk, 0, 0, tk, -targetVp.x0 * tk, -targetVp.y0 * tk);
+      sx.clip(mapRect);
+      if (anyGiven) sx.clip(holes, "evenodd");
+      drawOwn(sx, targetVp);
+      sx.restore();
+    };
     painter.paint(ctx, pv, {
-      labels, names, timings, dim,
+      labels, names, timings, dim, fast, ownSig: sig,
       nameStrength: (ed) => (ed === scene.current ? ownName : 1),
       own(sx, small) {
         if (small) {
@@ -106,24 +116,27 @@ export function createAround(scene, w) {
           drawThumb(sx, home, ownThumb(sig), home.offset[0], home.offset[1]);
           return;
         }
-        sx.save();
-        sx.setTransform(k, 0, 0, k, -vp.x0 * k, -vp.y0 * k);
-        sx.clip(mapRect);
-        if (anyGiven) sx.clip(holes, "evenodd");
-        drawOwn(sx);
-        sx.restore();
+        ownClipped(sx, vp);
       },
+      ownMip: mip ? (sx, mipPlaneVp) => {
+        const lvp = {
+          x0: mipPlaneVp.x0 - ox, y0: mipPlaneVp.y0 - oy,
+          x1: mipPlaneVp.x1 - ox, y1: mipPlaneVp.y1 - oy,
+          s: mipPlaneVp.s, dpr: mipPlaneVp.dpr, cssW: mipPlaneVp.cssW, cssH: mipPlaneVp.cssH,
+        };
+        ownClipped(sx, lvp);
+      } : null,
     });
   }
 
   /**
    * What is at a point of the page's km, beyond the page's own land: {kind: "edition", edition, chart, cell, owner,
-   * region, city} on another edition's land, {kind: "land", land: {id, name}, edition} on a country without an
-   * edition (`edition`: the edition of that country, when the land is a part of it beyond its map: Alaska is the
-   * United States', and may be the page's own), or null.
+   * region, city} on another edition's land, {kind: "land", land: {id, name}, edition, country} on any other country
+   * (`edition`: the edition of that country, when the land is a part of it beyond its map: Alaska is the United
+   * States', and may be the page's own), or null.
    */
-  function pick(x, y) {
-    const hit = pickAt(scene, x + ox, y + oy, visible);
+  function pick(x, y, tolKm = 0) {
+    const hit = pickAt(scene, x + ox, y + oy, visible, tolKm);
     if (!hit) return null;
     if (hit.edition && hit.edition !== scene.current) {
       return {
@@ -131,15 +144,22 @@ export function createAround(scene, w) {
         region: hit.chart.w.raw.states[hit.owner] || null, city: hit.city,
       };
     }
-    if (hit.land) return { kind: "land", land: hit.land, edition: scene.editionById.get(String(hit.land.id).toLowerCase()) || null };
+    if (hit.land) {
+      const id = String(hit.land.id).toUpperCase();
+      return {
+        kind: "land",
+        land: hit.land,
+        country: hit.land.country || scene.world?.byId.get(id) || null,
+        edition: scene.editionById.get(id.toLowerCase()) || null,
+      };
+    }
     return null;
   }
 
   /**
    * The view at which the page of the edition under a pick() hit shows the map where it is now: {x, y, s}, the
    * centre in that edition's own km and the scale, with the point under (mx, my) staying under it and what is
-   * around it staying its size. (Its own map is turned a few degrees to this one: that it cannot keep.) Null when
-   * the hit's chart does not say where the edition's own map is.
+   * around it staying its size. Null when the hit's chart does not say where the edition's own map is.
    */
   function arrival(hit, mx, my, cam) {
     const chart = hit.chart;
@@ -207,8 +227,31 @@ export function createAround(scene, w) {
     return path;
   }
 
-  // A country without an edition: its far hexes and the outlines near the charts.
-  function landPaths(id, cam) {
+  // Cached region outline on another edition's chart (for highlighting a selected/hovered province or state).
+  const regionOutlines = new Map();
+  function regionOutlineOf(chart, ownerIdx) {
+    const key = `${chart.id}:${ownerIdx}`;
+    let path = regionOutlines.get(key);
+    if (path) return path;
+    path = new Path2D();
+    const { grid } = chart.w, owner = chart.w.raw.owner;
+    for (let i = 0; i < grid.size; i++) {
+      if (owner[i] !== ownerIdx) continue;
+      const x = grid.cx(i), y = grid.cy(i);
+      for (let d = 0; d < 6; d++) {
+        const j = grid.neighbour(i, d);
+        if (j >= 0 && owner[j] === ownerIdx) continue;
+        const a = grid.corners[d], b = grid.corners[(d + 1) % 6];
+        path.moveTo(x + a[0], y + a[1]);
+        path.lineTo(x + b[0], y + b[1]);
+      }
+    }
+    regionOutlines.set(key, path);
+    return path;
+  }
+
+  // Fallback per-country far hexes when scene.world is absent (synthetic unit tests).
+  function landPathsFallback(id, cam) {
     const v = cam.view();
     const x0 = v.x0 + ox, y0 = v.y0 + oy, x1 = v.x1 + ox, y1 = v.y1 + oy;
     const { grid, at, country } = scene.far;
@@ -227,35 +270,29 @@ export function createAround(scene, w) {
     }
     const outline = new Path2D();
     for (const chart of scene.charts) {
-      for (const piece of chart.near) {
-        if (piece.id !== id) continue;
-        const b = piece.box;
-        if (b[0] > x1 || b[2] < x0 || b[1] > y1 || b[3] < y0) continue;
-        outline.moveTo(piece.pts[0], piece.pts[1]);
-        for (let i = 2; i < piece.pts.length; i += 2) outline.lineTo(piece.pts[i], piece.pts[i + 1]);
-        outline.closePath();
-      }
+      const p = painter.nearCacheOf(chart).byId.get(id);
+      if (p) outline.addPath(p);
     }
     return { hexes, outline };
   }
 
   /**
-   * The mark of what the pointer is over (a pick() hit, or null): another edition's land in a soft gold line with
-   * the hex under the pointer, a country without an edition lit up. ctx is the page's canvas, `dpr` its pixel ratio.
+   * The mark of a hovered or selected hit on Earth: another edition's land (or selected region) in gold, or any
+   * country lit up using its pre-built Path2D (< 0.1 ms per frame). `selected`: stronger luminous glow.
    */
-  function drawMarks(ctx, cam, dpr, hit) {
+  function drawMarks(ctx, cam, dpr, hit, { selected = false } = {}) {
     if (!hit) return;
     const s = cam.scale;
     if (hit.kind === "edition" || hit.kind === "own") {
       toChart(ctx, hit.chart, cam, dpr);
-      const path = frontierOf(hit.edition);
+      const path = selected && hit.owner >= 0 && hit.region ? regionOutlineOf(hit.chart, hit.owner) : frontierOf(hit.edition);
       ctx.lineJoin = "round";
       ctx.lineCap = "round";
-      ctx.strokeStyle = "rgba(255, 206, 100, 0.22)";
-      ctx.lineWidth = 7 / s;
+      ctx.strokeStyle = selected ? "rgba(255, 224, 130, 0.38)" : "rgba(255, 206, 100, 0.22)";
+      ctx.lineWidth = (selected ? 9 : 7) / s;
       ctx.stroke(path);
-      ctx.strokeStyle = "rgba(255, 236, 170, 0.85)";
-      ctx.lineWidth = 1.6 / s;
+      ctx.strokeStyle = selected ? "rgba(255, 244, 198, 0.96)" : "rgba(255, 236, 170, 0.85)";
+      ctx.lineWidth = (selected ? 2.2 : 1.6) / s;
       ctx.stroke(path);
       if (hit.cell >= 0 && hit.chart.w.grid.R * s >= 3) {
         hexPath(ctx, hit.chart.w.grid, hit.cell);
@@ -265,15 +302,35 @@ export function createAround(scene, w) {
       }
     } else if (hit.kind === "land") {
       ctx.setTransform(dpr * s, 0, 0, dpr * s, dpr * (cam.w / 2 - (cam.x + ox) * s), dpr * (cam.h / 2 - (cam.y + oy) * s));
-      const { hexes, outline } = landPaths(hit.land.id, cam);
-      ctx.fillStyle = "rgba(236, 208, 142, 0.3)";
-      ctx.fill(hexes);
-      ctx.fillStyle = "rgba(236, 208, 142, 0.14)";
-      ctx.fill(outline);
-      ctx.lineJoin = "round";
-      ctx.strokeStyle = "rgba(255, 233, 168, 0.85)";
-      ctx.lineWidth = 1.5 / s;
-      ctx.stroke(outline);
+      const id = String(hit.land.id).toUpperCase();
+      if (scene.world) {
+        const c = scene.world.byId.get(id);
+        const nearHit = hit.land.near ? painter.nearCacheOf(hit.land.near).byId.get(id) : null;
+        const p = nearHit || (c && !scene.world.skipOnPlane?.has(id) ? painter.pathOfCountry(c) : null);
+        if (p) {
+          ctx.fillStyle = selected ? "rgba(236, 208, 142, 0.26)" : "rgba(236, 208, 142, 0.16)";
+          ctx.fill(p);
+          ctx.lineJoin = "round";
+          if (selected) {
+            ctx.strokeStyle = "rgba(255, 220, 128, 0.35)";
+            ctx.lineWidth = 6 / s;
+            ctx.stroke(p);
+          }
+          ctx.strokeStyle = selected ? "rgba(255, 244, 200, 0.96)" : "rgba(255, 233, 168, 0.88)";
+          ctx.lineWidth = (selected ? 2.1 : 1.5) / s;
+          ctx.stroke(p);
+        }
+      } else {
+        const { hexes, outline } = landPathsFallback(hit.land.id, cam);
+        ctx.fillStyle = "rgba(236, 208, 142, 0.3)";
+        ctx.fill(hexes);
+        ctx.fillStyle = "rgba(236, 208, 142, 0.14)";
+        ctx.fill(outline);
+        ctx.lineJoin = "round";
+        ctx.strokeStyle = "rgba(255, 233, 168, 0.85)";
+        ctx.lineWidth = 1.5 / s;
+        ctx.stroke(outline);
+      }
     }
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   }
@@ -307,23 +364,25 @@ export function createAround(scene, w) {
   /**
    * The plates of the other editions' cities, clear of the page's own (`taken`: the hits its own drawBanners()
    * returned). ctx in css px. Returns their hits: {x, y, w, h, city}, the city one of scene.js's.
-   * `capital`: the page's own capital, when the page has drawn no plate of its own (far out, where each country
-   * carries its name and its capital's plate only): it is laid out here with the other capitals, so that two
-   * capitals a few pixels apart both find room. Its hit's city has `own`, the page's city.
    */
   function drawPlates(ctx, cam, { taken = [], bannerBounds = null, hoverCity = null, capital = null } = {}) {
     const hits = [];
     const blocked = taken.map((h) => ({ x: h.x - 6, y: h.y - 12, w: h.w + 12, h: h.h + 22 }));
+    const wideEnough = (ed) => ed && (ed.box[2] - ed.box[0]) * cam.scale >= CAPITAL_MIN_WIDE_PX;
     for (const chart of scene.charts) {
-      const first = chart === home && capital && capital.cell != null ? [{ ...capital, cell: chartCell(capital.cell), own: capital }] : [];
+      const showOwnCap = chart === home && capital && capital.cell != null && (wideEnough(scene.current) || hoverCity?.own === capital);
+      const first = showOwnCap ? [{ ...capital, cell: chartCell(capital.cell), own: capital }] : [];
+      const capitals = chart.capitals.filter((c) => wideEnough(c.edition) || hoverCity === c);
+      const budget = bannerBudget(chart, cam);
+      if (!first.length && !capitals.length && budget <= 0) continue;
       if (!chart.cities.length && !first.length) continue;
       const [x0, y0] = cam.toScreen(chart.x - ox, chart.y - oy);
       const [x1, y1] = cam.toScreen(chart.x - ox + chart.width, chart.y - oy + chart.height);
       if (x1 < -200 || y1 < -100 || x0 > cam.w + 200 || y0 > cam.h + 100) continue;
       const local = {
         selectedState: null, selectedCity: null, hoverCell: hoverCity?.chart === chart ? hoverCity.cell : -1,
-        cities: first.concat(chart.cities), bannerBounds, bannerAlways: first.concat(chart.capitals), bannerRadius: BANNER_RADIUS_KM,
-        bannerBudget: bannerBudget(chart, cam), bannerTaken: blocked, bannerFill: FILL_FLOOR,
+        cities: first.concat(chart.cities), bannerBounds, bannerAlways: first.concat(capitals), bannerRadius: BANNER_RADIUS_KM,
+        bannerBudget: budget, bannerTaken: blocked, bannerFill: FILL_FLOOR,
       };
       for (const hit of drawBanners(ctx, chartCam(chart, cam), chart.w, local, null, null)) {
         hits.push(hit);
@@ -406,7 +465,77 @@ export function createAround(scene, w) {
     const m = Math.max(b[2] - b[0], b[3] - b[1]) * 0.035;
     return { x0: b[0] - m - ox, y0: b[1] - m - oy, x1: b[2] + m - ox, y1: b[3] + m - oy };
   };
-  const whole = boxOf(scene.editions);
+  const editionsBox = boxOf(scene.editions);
+  // Frame ALL countries on Earth (all continents, including South America, Africa, Europe, Asia, Oceania) when world
+  // outlines are loaded; fall back to every edition otherwise.
+  const whole = scene.world?.box
+    ? (() => {
+        const wb = scene.world.box;
+        const b = [
+          Math.min(wb[0], ...scene.editions.map((e) => e.box[0])),
+          Math.min(wb[1], ...scene.editions.map((e) => e.box[1])),
+          Math.max(wb[2], ...scene.editions.map((e) => e.box[2])),
+          Math.max(wb[3], ...scene.editions.map((e) => e.box[3])),
+        ];
+        const mx = (b[2] - b[0]) * 0.02, my = (b[3] - b[1]) * 0.03;
+        return { x0: Math.max(0, b[0] - mx) - ox, y0: Math.max(0, b[1] - my) - oy, x1: Math.min(scene.plane.width, b[2] + mx) - ox, y1: Math.min(scene.plane.height, b[3] + my) - oy };
+      })()
+    : editionsBox;
+
+  /** Bounding box of any country (ISO-2) or edition in the page's km, padded so small islands frame nicely. */
+  function countryBox(iso) {
+    const key = String(iso || "").toUpperCase();
+    const ed = scene.editionById.get(key.toLowerCase());
+    if (ed) return editionBox(ed.id);
+    if (scene.world?.skipOnPlane?.has(key)) {
+      for (const chart of scene.charts) {
+        const nc = painter.nearCacheOf(chart).nearCentres.get(key);
+        if (nc) {
+          const b = nc.box;
+          const m = Math.max(250, Math.max(b[2] - b[0], b[3] - b[1]) * 0.14);
+          return { x0: b[0] - m - ox, y0: b[1] - m - oy, x1: b[2] + m - ox, y1: b[3] + m - oy };
+        }
+      }
+    }
+    const c = scene.world?.byId.get(key);
+    if (!c) return null;
+    const b = c.mbox;
+    const span = Math.max(600, Math.max(b[2] - b[0], b[3] - b[1]));
+    const pad = span * 0.22;
+    const cx = (b[0] + b[2]) / 2, cy = (b[1] + b[3]) / 2;
+    const hw = Math.max(span * 0.5, (b[2] - b[0]) / 2) + pad;
+    const hh = Math.max(span * 0.38, (b[3] - b[1]) / 2) + pad;
+    return { x0: cx - hw - ox, y0: cy - hh - oy, x1: cx + hw - ox, y1: cy + hh - oy };
+  }
+
+  function editionBox(id) {
+    const ed = scene.editionById.get(String(id || "").toLowerCase());
+    if (!ed) return null;
+    const b = ed.box;
+    const m = Math.max(200, Math.max(b[2] - b[0], b[3] - b[1]) * 0.08);
+    return { x0: b[0] - m - ox, y0: b[1] - m - oy, x1: b[2] + m - ox, y1: b[3] + m - oy };
+  }
+
+  function regionBox(chart, ownerIdx) {
+    const { grid } = chart.w, owner = chart.w.raw.owner;
+    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+    for (let i = 0; i < grid.size; i++) {
+      if (owner[i] !== ownerIdx) continue;
+      const x = grid.cx(i), y = grid.cy(i);
+      if (x < x0) x0 = x;
+      if (x > x1) x1 = x;
+      if (y < y0) y0 = y;
+      if (y > y1) y1 = y;
+    }
+    if (!Number.isFinite(x0)) return null;
+    const m = Math.max(150, Math.max(x1 - x0, y1 - y0) * 0.18);
+    return { x0: chart.x + x0 - m - ox, y0: chart.y + y0 - m - oy, x1: chart.x + x1 + m - ox, y1: chart.y + y1 + m - oy };
+  }
+
+  function cityPoint(city) {
+    if (!city?.chart) return null;
+    return [city.chart.x + city.x - ox, city.chart.y + city.y - oy];
+  }
 
   // The editions' names as paintNames() sets them, measured for picking.
   let measurer = null;
@@ -434,11 +563,14 @@ export function createAround(scene, w) {
     scene, painter, origin: [ox, oy],
     /** The plane, in the page's km: as far as the camera may go. */
     bounds: { x0: -ox, y0: -oy, x1: scene.plane.width - ox, y1: scene.plane.height - oy },
-    /** What "Earth" frames: every edition, with a little of the sea and the lands around them, in the page's km. */
+    /** What "Earth" frames: all countries on the world map, in the page's km. */
     whole,
+    /** Bounding box of the EarthCiv editions only, in the page's km. */
+    editionsBox,
     /** The other editions, in the menu's order. */
     others: scene.editions.filter((ed) => ed !== scene.current),
     pure, paint, pick, nameAt, arrival, named, drawMarks, drawPlates, minimap,
+    countryBox, editionBox, regionBox, cityPoint,
     /** For tests: the page's own hexes left to another edition's map (1), and the chart's hex of one of the page's. */
     given, chartCell,
   };
