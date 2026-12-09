@@ -33,6 +33,7 @@ from shapely.geometry import shape
 from shapely.ops import unary_union
 
 from . import romania_economy as economy
+from . import romania_hazards as hazards
 from . import romania_layers as layers
 from . import romania_resources as resources
 from . import romania_tempo as tempo
@@ -200,6 +201,7 @@ source("natural_earth", "Natural Earth v5.1.2", "Natural Earth", "https://www.na
 economy.register_sources(source)
 resources.register_inputs(source)
 layers.register_inputs(source)
+hazards.register_inputs(source)
 
 # Esri land-cover colours (from the service's legend) -> world.json cover ids; 12 marks water, 0 no data.
 # Trees map to 1 here and are split by elevation later.
@@ -592,7 +594,7 @@ def build(radius):
         "yields": econ.yield_meta, **econ.nation_meta()})
     uat_cells = uat_hexes(grid, xy, shapes, county, props)
     city_of = {p["siruta"]: c["id"] for c in places for p in props if p["siruta"] == c["id"]}
-    build_lenses(props, series, year, county, pct, owners, econ, uat_state, state_codes)
+    build_lenses(props, series, year, county, pct, owners, econ, uat_state, state_codes, grid, xy)
     write("counties", counties_table(props, series, year, county, uat_cells, city_of, pct))
 
     land = sum(1 for o in owners if o >= 0)
@@ -691,7 +693,7 @@ def add_ranks(states, places):
 
 # -------------------------------------------------------------------------------------------------------------- lenses
 
-def build_lenses(props, series, year, county, pct, owners, econ, uat_state, state_codes):
+def build_lenses(props, series, year, county, pct, owners, econ, uat_state, state_codes, grid, xy):
     def spread(per_uat):
         return [per_uat[i] if i >= 0 else None for i in county]
 
@@ -764,6 +766,7 @@ def build_lenses(props, series, year, county, pct, owners, econ, uat_state, stat
                         + DOMAIN_NOTE,
          "values": [gdp_pc[i] if i >= 0 else None for i in county]},
     ]
+    lenses += hazards.lenses(SOURCE_DIR, grid, xy, owners)
     for lens in lenses:
         lens["domain"] = percentile_domain(lens["values"], lens["scale"] == "log")
     for key, id, name, emoji, ramp, words in (
@@ -779,9 +782,9 @@ def build_lenses(props, series, year, county, pct, owners, econ, uat_state, stat
                            "orchards, wooded pastures and trees outside the forest fund; the legal forest fund is about "
                            "29% of the country (INS)." if id == "forest" else ""),
                        "values": [round(v / 100, 2) if o >= 0 else None for v, o in zip(pct[key], owners)]})
-    write("lenses", {"vintage": f"RPL2021; INS POP107D {GROWTH_START}–{year}; Sentinel-2 land cover",
+    write("lenses", {"vintage": f"RPL2021; INS POP107D {GROWTH_START}–{year}; Sentinel-2 land cover; USGS earthquakes",
                      "groups": [{"id": "people", "name": "People"}, {"id": "prosperity", "name": "Prosperity"},
-                                {"id": "land", "name": "Land"}],
+                                {"id": "hazards", "name": "Hazards"}, {"id": "land", "name": "Land"}],
                      "lenses": lenses})
 
 

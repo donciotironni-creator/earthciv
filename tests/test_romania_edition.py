@@ -196,6 +196,23 @@ class RomaniaTruthTest(unittest.TestCase):
             with self.subTest(wonder=short):
                 self.assertEqual(w.get(short), county)
 
+    def test_earthquakes_cluster_in_vrancea(self):
+        """Vrancea, at the bend of the Carpathians, has most of Romania's earthquakes and the strongest (1940, M7.7);
+        Cluj, on the Transylvanian Plateau, has almost none."""
+        try:
+            import pyproj  # noqa: F401
+        except ImportError:
+            self.skipTest("pyproj not installed (uv run --group build)")
+        lenses = {x["id"]: x["values"] for x in load("lenses")["lenses"]}
+        proj = self.edition["projection"]
+        vrancea = self.grid.cell_at(*to_map(26.6, 45.75, proj))
+        cluj = self.grid.cell_at(*to_map(23.6, 46.77, proj))
+        self.assertGreater(lenses["quakes"][vrancea], 100)
+        self.assertEqual(lenses["quake_max"][vrancea], 7.7)
+        self.assertLess(lenses["quakes"][cluj], 5)
+        top = max(range(len(lenses["quakes"])), key=lambda i: lenses["quakes"][i] or -1)
+        self.assertEqual(self.abbr[self.world["owner"][top]], "VN", "the most active hex is in Vrancea county")
+
     def test_every_county_has_land(self):
         counts = {a: 0 for a in self.abbr}
         for o in self.world["owner"]:

@@ -72,7 +72,15 @@ a reviewer finds an error, so it cannot come back.
 | Ports | Eurostat mar_mg_aa_pwhd | Goods handled; Constanța is Romania's only port in the table. Danube ports have no open port-level figures |
 | World Heritage | UNESCO's page for Romania (names, inscription years); Wikidata P757 (points) | All 11 properties, one point each: the property's own point, or its first Romanian component when that point is abroad or missing (the beech forests are a property shared by 18 countries) |
 
+## Earthquakes (`pipeline/romania_hazards.py`)
+
+Two lenses in the Hazards group, from the USGS catalogue (ComCat; INFP's ROMPLUS, the Romanian reference, cannot be
+read from here). **Earthquakes**: M4+ epicentres since 1973 (the catalogue is complete at M4 from then) within 50 km of
+the hex. **Strongest earthquake**: the largest magnitude since 1900 within 100 km. Both measure epicentres, not
+shaking: Vrancea's great earthquakes (1940 M7.7, 1977 M7.5, 1986 M7.2, 1990 M7.0) are 90–150 km deep and are felt far
+away; the 1977 one did most of its damage in Bucharest, 160 km from its epicentre.
+
 ## Not yet
 
-City View, advisors' texts, disasters (earthquakes), functional urban areas, a Romanian interface, and INS's own UAT
+City View, advisors' texts, functional urban areas, a Romanian interface, and INS's own UAT
 census file.
