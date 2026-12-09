@@ -46,6 +46,8 @@ export function statRow(ic, fallback, label, v, nv, fmt, higherIsGood, note = ""
 }
 
 defaults({
+  "panel.amenities": "Amenities & Housing",
+  "panel.employees": "employees",
   "panel.rent": "Median rent / mo",
   "panel.geography": "Geography",
   "panel.growth_source": "population estimates",
@@ -63,12 +65,14 @@ export function amenities(o, n, nation = {}) {
   const jobless = Number.isFinite(o.unemployment) || !Number.isFinite(o.unemployment_census)
     ? statRow("unemployment", "😐", "Unemployment", o.unemployment, nationalUnemployment(n, o), (x) => pct(x), false, yr(o.unemployment_year))
     : statRow("unemployment", "😐", "Unemployment", o.unemployment_census, n.unemployment_census, (x) => pct(x), false, `(${census} Census)`);
+  // A figure the edition does not publish at all (no value here and none for the nation) is left out, not shown as "–".
+  const row = (...a) => (a[3] == null && a[4] == null ? "" : statRow(...a));
   return `
     ${jobless}
-    ${statRow("l-income", "💵", "Median household income", o.median_income, n.median_income, dollars, true, yr(income))}
-    ${statRow("l-home", "🏠", "Median home value", o.home_value, n.home_value, dollars, null, yr(census))}
-    ${statRow("l-homeownership", "🔑", txt("panel.rent"), o.median_rent, n.median_rent, dollars, false, yr(census))}
-    ${statRow(null, "⚖️", "Rent ÷ income", o.rent_burden, n.rent_burden, (x) => pct(x), false, yr(census))}`;
+    ${row("l-income", "💵", "Median household income", o.median_income, n.median_income, dollars, true, yr(income))}
+    ${row("l-home", "🏠", "Median home value", o.home_value, n.home_value, dollars, null, yr(census))}
+    ${row("l-homeownership", "🔑", txt("panel.rent"), o.median_rent, n.median_rent, dollars, false, yr(census))}
+    ${row(null, "⚖️", "Rent ÷ income", o.rent_burden, n.rent_burden, (x) => pct(x), false, yr(census))}`;
 }
 
 // Section titles for an edition that labels years, with the years of their figures (workers: years.js employedYear).
@@ -134,8 +138,13 @@ export function growthSpan(o, n = null) {
 function popYear(o) {
   return o?.population_year ?? o?.growth_years?.[1] ?? null; // a census population says its own year
 }
-export const popLine = (o, extra = "", nation = {}) =>
-  `<div class="cp-pop">${icon("pop", "👥", { size: 16 })} <b>${int(o.population)}</b> people${LABEL_YEARS && popYear(o) ? ` in ${popYear(o)}` : ""} · ${int(o.employed)} employed${LABEL_YEARS && employedYear(nation) ? ` in ${employedYear(nation)}` : ""}${extra}</div>`;
+// A row's workers are of its own year where it gives one, and may be employees by workplace rather than employed
+// residents (`employed_kind: "employees"`, Romania's towns).
+export const popLine = (o, extra = "", nation = {}) => {
+  const empYear = o.employed_year ?? employedYear(nation);
+  const word = o.employed_kind === "employees" ? txt("panel.employees") : "employed";
+  return `<div class="cp-pop">${icon("pop", "👥", { size: 16 })} <b>${int(o.population)}</b> people${LABEL_YEARS && popYear(o) ? ` in ${popYear(o)}` : ""} · ${int(o.employed)} ${esc(word)}${LABEL_YEARS && empYear ? ` in ${empYear}` : ""}${extra}</div>`;
+};
 
 /**
  * Fill and show the panel.

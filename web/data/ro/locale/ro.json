@@ -929,7 +929,7 @@
   "INS population by domicile, 1 January 2026": "Populația INS după domiciliu, 1 ianuarie 2026",
   "Blank where INS publishes no figure by town.": "Gol unde INS nu publică o cifră pe oraș.",
   "These are the industries of the town's employees (≈). Its specialised districts are in the City View.": "Acestea sunt ramurile angajaților orașului (≈). Cartierele lui specializate sunt în vederea orașului.",
-  "employees": "angajați",
+  "employees": "salariați",
   "Residents at the 2021 census (RPL2021, 1 December 2021).": "Locuitorii de la recensământul din 2021 (RPL2021, 1 decembrie 2021).",
   "age": "vârstă",
   "); this copy adds the Canada edition.": "); această copie adaugă ediția pentru Canada.",
@@ -971,7 +971,8 @@
   "Urban Audit 2024": "Urban Audit 2024",
   "Boundaries of Romania's 32 functional urban areas (FUA: a city and the UATs from which at least 15 % of the employed commute to it, per the EU-OECD definition) and of their cities, built by Eurostat from LAUs with the 2021 census and commuting data. A UAT is a member when at least half of its LAU polygon lies inside the FUA.": "Granițele celor 32 de zone urbane funcționale ale României (FUA: un oraș și UAT-urile din care cel puțin 15% dintre persoanele ocupate fac naveta spre el, după definiția UE-OCDE) și ale orașelor lor, trasate de Eurostat din LAU-uri pe baza recensământului din 2021 și a datelor despre navetă. Un UAT face parte dintr-o zonă când cel puțin jumătate din poligonul său LAU se află în interiorul ei.",
   "Functional urban areas (city and commuting zone)": "Zone urbane funcționale (orașul și zona de navetă)",
-  "Urban area of every UAT": "Zona urbană a fiecărui UAT"
+  "Urban area of every UAT": "Zona urbană a fiecărui UAT",
+  "Work & output": "Muncă și producție"
  },
  "patterns": [
   [
@@ -1653,6 +1654,10 @@
   [
    "^([−+\\-]?(?:[€$]\\s?)?\\d[\\d,.]*(?:\\s?[KMBT])?%?) residents$",
    "$1 locuitori"
+  ],
+  [
+   "^([−+\\-]?(?:[€$]\\s?)?\\d[\\d,.]*(?:\\s?[KMBT])?%?) employees in (\\d{4})$",
+   "$1 salariați în $2"
   ],
   [
    "^Open (.+)$",

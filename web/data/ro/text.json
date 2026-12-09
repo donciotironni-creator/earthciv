@@ -230,5 +230,6 @@
   "cv.urban_area_about": "The town and the UATs from which at least 15% of the employed commute to it (Eurostat, {vintage}). Residents at the 2021 census; change by domicile; employees by workplace (INS FOM104D).",
   "cv.urban_area_uats": "{n} UATs ({states})",
   "cv.urban_area_share": "the town holds {share}",
-  "cv.urban_area_employed": "{n} employees"
+  "cv.urban_area_employed": "{n} employees",
+  "panel.amenities": "Work & output"
 }

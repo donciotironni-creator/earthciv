@@ -355,6 +355,7 @@ class Economy:
         jobs = self.town_jobs(siruta, nuts, employees) if share else None
         gdp = round(self.gdp[nuts] * share) if share else None
         return {"jobs": jobs, "employed": round(employees) if employees else None, "employed_year": EMPLOYEES_YEAR,
+                "employed_kind": "employees",
                 "gdp": gdp, "gdp_year": self.gdp_year if gdp else None, "gdp_population": population,
                 "gdp_estimated": ["all"] if gdp else None, "jobs_estimated": bool(jobs),
                 "unemployment": self.unemployment([siruta]), "unemployment_year": self.unemp_year,

@@ -47,7 +47,7 @@ export function openStatePanel(idx, ctx) {
     sections: [
       // With labelled years the title gives the figures' years; each tile still says "#3 of 13".
       st.yields && { title: LABEL_YEARS ? yieldsTitle(st, nation) : `Yields · rank among ${esc(TERMS.region.many.toLowerCase())}`, html: `<div class="yield-grid">${yieldGrid(nation, st.yields, st.ranks, count)}</div>` },
-      hasEcon && { title: "Amenities &amp; Housing", html: amenities(st, n, nation) + gdpRow(st) },
+      hasEcon && { title: esc(txt("panel.amenities")), html: amenities(st, n, nation) + gdpRow(st) },
       hasEcon && hasGeography(st) && { title: esc(txt("panel.geography")), html: censusGeography(st) },
       st.jobs && { title: LABEL_YEARS ? censusTitle("Top industries · where people work", nation) : "Top industries · where people work", html: industries(st, nation, 8) },
       { title: LABEL_YEARS ? `Biggest cities · ${esc(nation.population_year ?? nation.year ?? "")}` : "Biggest cities", html: cityRows },
