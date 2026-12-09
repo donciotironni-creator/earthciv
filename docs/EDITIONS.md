@@ -151,6 +151,31 @@ A flat object from keys to wording. Keys are dotted and grouped by the part of t
   where its country differs. Write the country's own agencies, tables and spellings in its pack, not in the code.
 - A key the code reads only behind `hasText(key)` is optional: without it, that sentence or note is left out.
 
+## Languages
+
+The interface and the data are written in English. An edition may offer other languages in `edition.json`:
+
+```json
+"languages": ["ro", "en"],
+"locales": {"ro": "locale/ro.json"},
+"language_names": {"ro": "Română", "en": "English"}
+```
+
+The first language is the default. `?lang=en` or the switch added to the top bar picks another, and the choice is
+remembered per edition. An edition without `languages` is English only and shows no switch.
+
+A pack (`locale/<lang>.json`) is data, read by `web/js/app/locale.js`, which translates the page as it is drawn
+(text nodes and the `title`, `placeholder`, `aria-label` and `alt` attributes):
+
+- `strings`: exact English text → translation.
+- `patterns`: `[["^regex$", "replacement"]]`, tried in order on the whole text. In a replacement `$1` is the group as
+  it is (numbers localised) and `{1}` the group translated in turn. Keep broad catch-alls last.
+- `numbers`: `decimal`, `group` and `units` (`K M B T` → words), so `19.1M` reads `19,1 mil.` and `€353B` reads
+  `353 mld. €`.
+
+Text without a translation stays in English, with its numbers localised, and is listed in `window.__l10nMisses`.
+Elements marked `translate="no"` and text drawn on the map canvas are not translated.
+
 ## Data that replaces country checks
 
 Where editions differ in what their data means, the data says so, and the code follows it:

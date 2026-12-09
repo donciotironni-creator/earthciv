@@ -221,5 +221,9 @@
   "report.growth_source": "population by domicile",
   "report.employed_period": "{year}",
   "cv.employed_label": "Employees ≈",
-  "cv.workforce_lead": "How the ≈ {n} employees of the {area}'s units{year} split by industry."
+  "cv.workforce_lead": "How the ≈ {n} employees of the {area}'s units{year} split by industry.",
+  "fields.census_workers": "Employees of the town's units, all industries (≈; {vintage}).",
+  "fields.census_workers_label": "Employees ≈",
+  "fields.census_workers_unit": "employees",
+  "cv.panel_link": "These are the industries of the {area}'s employees (≈). Its specialised districts are in the City View."
 }

@@ -1,4 +1,5 @@
 import { DATA_URL, DEFAULT_EDITION, EDITIONS, EDITION_ID, ON_EARTH, dataURL, declares, edition } from "./app/edition.js";
+import "./app/locale.js"; // the page's language: translates the page as it is drawn
 import { EARTH, declareCanonical, editionUrl, pinEditionInUrl, worldUrl } from "./app/home.js";
 import { formatHash } from "./app/urlstate.js";
 import { VIEW, defaults, txt } from "./app/text.js";

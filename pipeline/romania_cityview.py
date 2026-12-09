@@ -208,7 +208,7 @@ def citizens_doc(places):
     return {
         "version": 1, "vintage": f"INS population by domicile, 1 January {AGE_YEAR}", "year": AGE_YEAR,
         "sources": ["ins_pop107d_age"], "figures": {"age": FIGURES["age"]},
-        "rows": {"age": f"People by age (INS, domicile on 1 January {AGE_YEAR})"},
+        "rows": {"age": "People by age"},  # lower-cased into sentences: the source and date are in `vintage`
         "row_labels": {"age": {"sub": "by domicile", "noun": ["registered resident", "registered residents"]}},
         "groups": GROUPS,
         "rule": {

@@ -108,7 +108,12 @@ numeric column with no value in any row. Other differences:
 * **Culture**: World Heritage only; the earthquake lenses stand in for the disaster records Romania does not publish.
 * **Military**: not built (no open list of bases or defence staff by county), and it says so.
 
+## Language
+
+The page opens in Romanian (`locale/ro.json`, see [EDITIONS.md](EDITIONS.md#languages)); the EN button in the top bar
+switches to English. Numbers are written the Romanian way (19,1 mil., 353 mld. €, 1,9 %). Place names, codes and the
+labels drawn on the map stay as they are.
+
 ## Not yet
 
-Functional urban areas, a Romanian interface, and INS's own UAT
-census file.
+Functional urban areas and INS's own UAT census file.

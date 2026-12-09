@@ -52,6 +52,8 @@ defaults({
   "fields.area_bachelors": "Adults 25+ with a bachelor's degree or higher: the area's own census figure.",
   "fields.division_metro": "The city area the division belongs to, if any.",
   "fields.census_workers": "Employed residents, all industries ({vintage}).",
+  "fields.census_workers_label": "Workers (census)",
+  "fields.census_workers_unit": "employed residents aged 15+",
   "fields.citizens_missing": "Blank where no figure was published.",
   "fields.cz_median_age_label": "Median age (city)",
   "fields.cz_median_age": "Median age of residents ({vintage}).",
@@ -456,12 +458,12 @@ function extendDistricts(data, d) {
   // districts.json counting employed residents where they live (rule.counts "workers"; Canada's census): no pay,
   // no division districts.
   if (d.rule?.counts === "workers") {
-    const src = edition.sources?.roles?.citizens || "";
+    const src = edition.sources?.roles?.jobs || edition.sources?.roles?.citizens || "";
     metros.addFields([
-      F4("city_type", "City type", "text", { source: src, group: "Districts", description: `The city's badge: named after its strongest district, by its speciality when one is at least 3× ${NATION.poss} share of workers (${vint}). Blank: no district passes (a diversified economy).` }),
+      F4("city_type", "City type", "text", { source: src, group: "Districts", description: `The city's badge: named after its strongest district, by its speciality when one is at least ${d.rule?.badge_lq ?? 3}× ${NATION.poss} share of workers (${vint}). Blank: no district passes (a diversified economy).` }),
       F4("districts", "Districts", "text", { source: src, group: "Districts", description: `Industry districts the city qualifies for, strongest first. ${d.rule?.text || ""}` }),
       F4("n_districts", "Number of districts", "int", { source: src, group: "Districts", description: "How many districts pass the rule (up to 5)." }),
-      F4("census_workers", "Workers (census)", "int", { unit: "employed residents aged 15+", source: src, group: "Districts", description: txt("fields.census_workers", { vintage: vint }) }),
+      F4("census_workers", txt("fields.census_workers_label"), "int", { unit: txt("fields.census_workers_unit"), source: src, group: "Districts", description: txt("fields.census_workers", { vintage: vint }) }),
       F4("top_industry", "Most specialised industry", "text", { source: src, group: "Districts", description: "The detailed industry (of those this project fetches) with the highest location quotient and at least 1,000 workers." }),
       F4("top_lq", "Its location quotient", "lq", { unit: `× ${NATION.poss} share of workers`, source: src, group: "Districts", description: `Location quotient of the most specialised industry: its share of the city's workers ÷ its share of ${NATION.poss} workers.` }),
     ]);
