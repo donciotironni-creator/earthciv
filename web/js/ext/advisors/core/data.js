@@ -371,6 +371,16 @@ function makeLevel(def) {
         fieldByKey.set(f.key, f);
       }
     },
+    /** Drop numeric fields that have no value in any row (after addFields has filled them). */
+    dropEmpty() {
+      for (let i = def.fields.length - 1; i >= 0; i--) {
+        const f = def.fields[i];
+        if (f.format !== "text" && !def.rows.some((r) => r.v[f.key] != null)) {
+          def.fields.splice(i, 1);
+          fieldByKey.delete(f.key);
+        }
+      }
+    },
   };
 }
 
@@ -542,6 +552,7 @@ function extendCitizens(data, cz) {
     const sp = (c?.specialists || []).find((s) => s.ratio >= 1);
     r.v.cz_specialist = sp ? `${label.get(`${sp.row}.${sp.key}`) || sp.key} ×${sp.ratio.toFixed(1)}${c.reliable === false ? " (micro: rough)" : ""}` : null;
   }
+  metros.dropEmpty(); // rows a citizens.json leaves out (Romania: degrees)
 }
 
 /** The highlight for a set of rows of one level, with defaults (gold outline, other land dimmed when asked). */

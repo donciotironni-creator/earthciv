@@ -208,5 +208,18 @@
   "fields.citizens_missing": "Blank where INS publishes no figure by town.",
   "fields.division_metro": "The town, if the UAT is one.",
   "fields.cz_median_age_label": "Median age (town)",
-  "fields.cz_median_age": "Median age of the population by domicile on 1 January 2026 (INS POP107D, interpolated in five-year groups)."
+  "fields.cz_median_age": "Median age of the population by domicile on 1 January 2026 (INS POP107D, interpolated in five-year groups).",
+  "cv.jobs_here": "{label}: ≈ {jobs} employees work here ({share}; {nation} {national})",
+  "cv.member_counties_source": "2021 census; INS population by domicile",
+  "cv.industry_code": "",
+  "cv.district_workers": "≈ {n} employees ({vintage})",
+  "cv.population_note": "Residents at the 2021 census (RPL2021); change by domicile, 1 January 2021 to 2026.",
+  "advisor.lens.growth_states": "Change in the population by domicile {years} by county (INS POP107D).",
+  "advisor.lens.growth_metros": "Change in the population by domicile {years} by municipality and town (INS POP107D). Grey hexes lie outside them.",
+  "advisor.lens.science": "{label} workers as a share of employees (≈, estimated from county figures), by municipality and town. Grey hexes lie outside them.",
+  "panel.growth_source": "population by domicile",
+  "report.growth_source": "population by domicile",
+  "report.employed_period": "{year}",
+  "cv.employed_label": "Employees ≈",
+  "cv.workforce_lead": "How the ≈ {n} employees of the {area}'s units{year} split by industry."
 }

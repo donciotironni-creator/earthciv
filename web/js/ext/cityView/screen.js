@@ -34,6 +34,10 @@ defaults({
   "cv.workforce_compare": "its {adj} share",
   "cv.growth_source": "Population estimates",
   "cv.population_note": "July 1 population estimates.",
+  "cv.employed_label": "Employed residents",
+  "cv.workforce_lead": "Where the {area}'s {n} employed residents{year} work, by industry.",
+  "cv.jobs_here": "{label}: {jobs} residents work here ({share}; {nation} {national})",
+  "cv.member_counties_source": "ACS 5-year county estimates",
   "cv.rent": "Median rent / month",
   "cv.no_gdp_industries": "No industry breakdown for this area.",
   "cv.economy_note": "GDP in current {currency_words}, counted where the work is done.",
@@ -177,7 +181,7 @@ function citizens(m) {
       <p class="cv-note">${esc(txt("cv.population_note"))}</p>
     </div>
     <div class="cv-stats">
-      ${row("pop", "👥", `Employed residents${yr(empYear)}`, c.employed, null, int, null, residents, empSub, usEmpShare != null ? usEmpShare * residents : null)}
+      ${row("pop", "👥", `${txt("cv.employed_label")}${yr(c.employed_year ?? empYear)}`, c.employed, null, int, null, residents, empSub, usEmpShare != null ? usEmpShare * residents : null)}
       ${row("unemployment", "😐", unemp[2], unemp[0], unemp[1], (x) => pct(x), "low")}
       ${row("l-income", "💵", `Median household income${yr(income)}`, c.median_income, n.median_income, dollars, "high")}
       ${row("l-homeownership", "🔑", `${txt("cv.rent")}${yr(census)}`, c.median_rent, n.median_rent, dollars, null)}
@@ -214,7 +218,7 @@ export function countiesTable(m, data) {
       <span role="cell">${compact(r[col.population])}</span><span role="cell">${r[col.density] != null ? int(r[col.density]) : "–"}</span>
       <span role="cell">${money(r[col.income])}</span></div>`).join("")}
     ${rows.length > show.length ? `<p class="muted cv-note">and ${rows.length - show.length} more.</p>` : ""}
-    <p class="cv-note">ACS 5-year county estimates${vint}.</p>
+    <p class="cv-note">${esc(txt("cv.member_counties_source"))}${vint}.</p>
   </div>`;
 }
 
@@ -288,7 +292,7 @@ function economy(m) {
 function workforce(m) {
   const cards = m.inds.map((d) => {
     const spec = d.lq != null && d.lq >= 1.25;
-    return `<div class="cv-bld${spec ? " spec" : ""}" title="${esc(d.label)}: ${int(d.jobs)} residents work here (${pct(d.share)}; ${esc(NATION.short)} ${pct(d.natShare)})">
+    return `<div class="cv-bld${spec ? " spec" : ""}" title="${esc(txt("cv.jobs_here", { label: d.label, jobs: int(d.jobs), share: pct(d.share), nation: NATION.short, national: pct(d.natShare) }))}">
       ${medallion(d.icon, "•", d.color, 17)}
       <div class="cv-bld-t"><span class="cv-bld-n">${esc(d.short)}</span>
         <span class="cv-bld-v">${compact(d.jobs)} <small>${pct(d.share, 1)}</small></span></div>
@@ -298,7 +302,7 @@ function workforce(m) {
   return `
   <section class="cv-sec" id="cv-workforce" data-sec="workforce" aria-labelledby="cv-h-workforce">
     <h3 id="cv-h-workforce">${icon("y-production", "⚙️", { size: 15 })}Workforce</h3>
-    <p class="cv-lead">Where the ${esc(AREA)}'s ${int(m.city.employed)} employed residents${LABEL_YEARS && employedYear(m.nation) ? ` (${employedYear(m.nation)})` : ""} work, by industry. <span class="cv-lq hi">×N</span> compares an industry's share of jobs with ${esc(txt("cv.workforce_compare", { adj: NATION.adj }))}.</p>
+    <p class="cv-lead">${esc(txt("cv.workforce_lead", { area: AREA, n: int(m.city.employed), year: LABEL_YEARS && (m.city.employed_year ?? employedYear(m.nation)) ? ` (${m.city.employed_year ?? employedYear(m.nation)})` : "" }))} <span class="cv-lq hi">×N</span> compares an industry's share of jobs with ${esc(txt("cv.workforce_compare", { adj: NATION.adj }))}.</p>
     <div class="cv-blds">${cards || `<p class="muted cv-note">No industry data.</p>`}</div>
     <p class="cv-note">${rich("cv.workforce_note", { vintage: m.nation.vintage ?? "" })}</p>
   </section>`;

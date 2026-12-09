@@ -50,7 +50,20 @@
       "both": "Municipalities & towns"
     }
   },
-  "files": ["world", "cities", "nation", "states", "lenses", "sources", "counties", "resources", "infrastructure", "wonders", "districts", "citizens"],
+  "files": [
+    "world",
+    "cities",
+    "nation",
+    "states",
+    "lenses",
+    "sources",
+    "counties",
+    "resources",
+    "infrastructure",
+    "wonders",
+    "districts",
+    "citizens"
+  ],
   "text": "text.json",
   "projection": {
     "kind": "laea",
@@ -73,7 +86,19 @@
       "citizens": "ins_pop107d_age",
       "gdp": "eurostat_gdp",
       "unemployment": "ins_som101",
-      "power": "jrc_plants"
+      "power": "jrc_plants",
+      "jobs": "ins_fom104"
     }
+  },
+  "languages": [
+    "ro",
+    "en"
+  ],
+  "locales": {
+    "ro": "locale/ro.json"
+  },
+  "language_names": {
+    "ro": "Română",
+    "en": "English"
   }
 }
