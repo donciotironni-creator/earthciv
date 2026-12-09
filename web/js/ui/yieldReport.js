@@ -76,7 +76,9 @@ defaults({
 export function statDefs(nation) {
   const n = nation?.nation || {};
   const census = LABEL_YEARS ? { year: employedYear(nation), period: employedPeriod(nation), source: nation?.employed_vintage || nation?.census_vintage || "" } : {};
-  const people = LABEL_YEARS ? { year: nation?.year ?? null, period: `${nation?.year ?? ""} estimate`, source: nation?.population_vintage || "" } : {};
+  // A census population (nation.json population_year, population_period) says so; otherwise it is the year's estimate.
+  const popYear = nation?.population_year ?? nation?.year ?? null;
+  const people = LABEL_YEARS ? { year: popYear, period: nation?.population_period || `${popYear ?? ""} estimate`, source: nation?.population_vintage || "" } : {};
   const yields = (nation?.yields || []).map((y) => ({
     key: y.key,
     label: y.label,

@@ -25,6 +25,9 @@ folder. What v3 adds is a way for the data to say what it means, so the browser 
   * Where areas' unemployment rates come from different years (Malaysia: states 2025, districts and cities 2024), each
     row's `unemployment_year` says which, and the national row's `unemployment_by_year` (`{"2024": 0.032, ...}`)
     gives the nation's rate in each of those years, so every area is compared with the nation in its own year.
+  * Where `population` is a census count rather than an estimate for the year that ends `growth_years` (Romania: the
+    2021 census, with growth by domicile to 2026), every row carries `population_year`, and `nation.json` gives
+    `population_year` and `population_period` (`"2021 Census"`). Panels, tooltips and the top bar name that year.
 * **Declared rules.** `districts.json` `rule.counts` is `"workers"` when its figures count residents who work rather
   than jobs, and `rule.military_encampments: false` turns off the Encampment district drawn from military jobs.
   `wonders.json` `rules[].measure` names what a ranking measures (`"attendance"`, `"doctoral"`) and `among` the set

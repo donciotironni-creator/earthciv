@@ -132,7 +132,7 @@ export function growthSpan(o, n = null) {
 // With labelled years: population is a July 1 estimate, whose year ends growth_years; the employed are counts of
 // their own year (years.js employedYear: the census year, or the survey year an edition gives).
 function popYear(o) {
-  return o?.growth_years?.[1] ?? null;
+  return o?.population_year ?? o?.growth_years?.[1] ?? null; // a census population says its own year
 }
 export const popLine = (o, extra = "", nation = {}) =>
   `<div class="cp-pop">${icon("pop", "👥", { size: 16 })} <b>${int(o.population)}</b> people${LABEL_YEARS && popYear(o) ? ` in ${popYear(o)}` : ""} · ${int(o.employed)} employed${LABEL_YEARS && employedYear(nation) ? ` in ${employedYear(nation)}` : ""}${extra}</div>`;

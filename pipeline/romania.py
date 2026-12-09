@@ -32,6 +32,7 @@ from pyproj import Transformer
 from shapely.geometry import shape
 from shapely.ops import unary_union
 
+from . import romania_cityview as cityview
 from . import romania_economy as economy
 from . import romania_hazards as hazards
 from . import romania_layers as layers
@@ -74,6 +75,7 @@ GISCO = "https://gisco-services.ec.europa.eu/distribution/v2"
 INS = "Institutul Național de Statistică (INS)"
 CENSUS_DAY = "2021-12-01"  # RPL2021 reference moment
 CENSUS_TOTAL = 19_053_815  # RPL2021 resident population of Romania (INS, definitive results)
+CENSUS_YEAR = 2021  # RPL2021, 1 December 2021: the year every population figure is from
 GROWTH_START = 2021
 NEIGHBOURS = ("HUN", "SRB", "BGR", "UKR", "MDA")
 UAT_TYPES = {"Q640364": "municipiu", "Q16858213": "oraș", "Q659103": "comună"}
@@ -202,6 +204,7 @@ economy.register_sources(source)
 resources.register_inputs(source)
 layers.register_inputs(source)
 hazards.register_inputs(source)
+cityview.register_sources(source)
 
 # Esri land-cover colours (from the service's legend) -> world.json cover ids; 12 marks water, 0 no data.
 # Trees map to 1 here and are split by elevation later.
@@ -404,7 +407,7 @@ def figures(series, year):
     """The economic shape every area shares (DATA_CONTRACTS.md); only population and growth are known so far."""
     people = series.get("census")
     start, end = series.get(GROWTH_START), series.get(year)
-    return {"population": people,
+    return {"population": people, "population_year": CENSUS_YEAR,
             "growth": round(end / start - 1, 4) if end and start else None,
             "growth_years": [GROWTH_START, year], "employed": None, "jobs": None, "median_income": None,
             "median_rent": None, "home_value": None, "unemployment": None, "unemployment_year": None,
@@ -567,6 +570,13 @@ def build(radius):
     resource_doc = resources.resources_doc(SOURCE_DIR, where)
     resources.state_fields(state_data, resource_doc)
     write("resources", resource_doc)
+    national_employees = defaultdict(float)
+    for by in econ.emp_ind.values():
+        for k, v in by.items():
+            national_employees[k] += v
+    write("districts", cityview.districts_doc(
+        places, {k: round(national_employees.get(k, 0)) for k in economy.INDUSTRIES}, economy.INDUSTRIES))
+    write("citizens", cityview.citizens_doc(places))
     cover_table = [{"id": 0, "key": "none", "name": "No cover sample"}] + [
         {"id": i, "key": key, "name": name, "color": color,
          "rule": (f"Built-up is at least {URBAN_MIN_PCT}% of the hex's land samples." if i == 9 else
@@ -590,6 +600,7 @@ def build(radius):
     write("nation", {
         "country": "Romania", "year": year, "vintage": "RPL2021 census; INS population by domicile",
         "population_vintage": f"RPL2021 resident population (1 Dec 2021); growth by domicile 1 Jan {GROWTH_START}–{year}",
+        "population_year": CENSUS_YEAR, "population_period": f"{CENSUS_YEAR} Census",
         "nation": {**figures(national, year), **econ.nation_fields(national["census"])},
         "yields": econ.yield_meta, **econ.nation_meta()})
     uat_cells = uat_hexes(grid, xy, shapes, county, props)

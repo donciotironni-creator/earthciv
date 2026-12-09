@@ -80,7 +80,20 @@ the hex. **Strongest earthquake**: the largest magnitude since 1900 within 100 k
 shaking: Vrancea's great earthquakes (1940 M7.7, 1977 M7.5, 1986 M7.2, 1990 M7.0) are 90–150 km deep and are felt far
 away; the 1977 one did most of its damage in Bucharest, 160 km from its epicentre.
 
+## City View (`pipeline/romania_cityview.py`)
+
+* **Districts** use the U.S. edition's rule (location quotient ≥ 1.25 against Romania's share of employees, FOM104I;
+  at least 1,000 employees or 1 % of the town's; up to 5) on the town's estimated employees by section. Education,
+  health and culture are shared among a county's towns by INS staff counts by locality (SCL104D teachers, SAN104B
+  medical staff, ART121A/122A/123A cultural staff), so they are the town's own; every other section is the county's
+  mix. Hotels and restaurants follow the county mix too, so a mountain resort in an industrial county (Sinaia, in
+  Prahova) shows as a factory town. No Harbor, Aerodrome or Encampment: no port, aviation or defence employees by place.
+* **Citizens**: only the age row, from POP107D (domicile on 1 January 2026, five-year groups). Education, occupation
+  and commuting by town exist only in the 2021 census tables, which cannot be read from here; the panel says so.
+* **Population year**: the population is the 2021 census, so every row carries `population_year: 2021` and the
+  panels say "Population 2021" (`docs/DATA_CONTRACTS.md`, "Years on figures").
+
 ## Not yet
 
-City View, advisors' texts, functional urban areas, a Romanian interface, and INS's own UAT
+Advisors' texts, functional urban areas, a Romanian interface, and INS's own UAT
 census file.

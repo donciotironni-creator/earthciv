@@ -61,8 +61,13 @@ GDP_INDUSTRIES = {
     "public": "Public administration, education & health", "other": "Arts, recreation & other services",
 }
 WORKERS_NOTE = (f"Counties and Romania: INS civil employed population by CAEN Rev.3 section, {JOBS_YEAR} (FOM103G). "
-                f"Towns: ≈ the county's employees in each section ({EMPLOYEES_YEAR}, FOM104I) × the town's share of the "
-                "county's employees (FOM104D), an estimate that gives a town its county's industry mix.")
+                f"Towns: ≈ the county's employees in each section ({EMPLOYEES_YEAR}, FOM104I) shared out by INS counts "
+                "by locality where they exist (teachers for education, medical staff for health, staff of libraries, "
+                "theatres and museums for culture), and the rest of the town's employees (FOM104D) in the county's mix "
+                "of the other sections. An estimate, not a count.")
+# Sections a town's share of the county comes from a count by locality, not from its share of all employees.
+STAFF = {"education": "SCL104D (teachers)", "health": "SAN104B (doctors, dentists, pharmacists, nurses)",
+         "arts": "ART121A, ART122A, ART123A (staff of libraries, theatres and concert halls, museums)"}
 YIELDS = [
     {"key": "food", "icon": "y-food", "emoji": "🌾", "label": "Food", "color": "#7fbf3f", "unit": "workers",
      "industries": YIELD_INDUSTRIES["food"],
@@ -96,6 +101,12 @@ def register_sources(source):
            "Institutul Național de Statistică (INS)", tempo.source_url("FOM104D"), "INS open data (attribution)",
            str(EMPLOYEES_YEAR), ["Employees of towns", "Town estimates of workers by industry and GDP"],
            "Employees (not the self-employed) of the units in each UAT, and of each county by CAEN section.", {})
+    source("ins_staff", "Teachers, medical staff and cultural staff by locality (SCL104D, SAN104B, ART121A–ART123A)",
+           "Institutul Național de Statistică (INS)", tempo.source_url("SCL104D"), "INS open data (attribution)",
+           str(EMPLOYEES_YEAR), ["Town estimates of education, health and culture workers", "City View districts"],
+           "Teaching staff of all levels (universities included), doctors, dentists, pharmacists and nurses of all "
+           "ownership forms, and the staff of libraries, theatres and concert halls and museums, by UAT. They share "
+           "each county's employees in education, health and culture among its towns.", {})
     source("ins_fom106h", "FOM106H: average net monthly earnings by CAEN Rev.3 and county",
            "Institutul Național de Statistică (INS)", tempo.source_url("FOM106H"), "INS open data (attribution)",
            str(WAGE_YEAR), ["Net wage lens and county panels"], "Average net monthly earnings of employees, in lei.", {})
@@ -225,6 +236,21 @@ def county_employees_by_industry():
     return out
 
 
+def uat_staff():
+    """{section: {siruta: people}} in EMPLOYEES_YEAR from INS tables by locality; a locality INS leaves out has none."""
+    out = defaultdict(lambda: defaultdict(float))
+    for r in tempo.locality_table("SCL104D", years=[EMPLOYEES_YEAR]):
+        out["education"][r["siruta"]] += r["value"] or 0
+    cats = ["Medici", "Stomatologi", "Farmacisti", "Personal sanitar mediu"]  # not "din total medici: …", a subset
+    forms = ["Proprietate publica", "Proprietate mixta", "Proprietate privata"]
+    for r in tempo.locality_table("SAN104B", pick={0: cats, 1: forms}, years=[EMPLOYEES_YEAR]):
+        out["health"][r["siruta"]] += r["value"] or 0
+    for code in ("ART121A", "ART122A", "ART123A"):
+        for r in tempo.locality_table(code, years=[EMPLOYEES_YEAR]):
+            out["arts"][r["siruta"]] += r["value"] or 0
+    return out
+
+
 def uat_employees():
     return {r["siruta"]: r["value"] for r in tempo.locality_table("FOM104D", years=[EMPLOYEES_YEAR])}
 
@@ -252,6 +278,7 @@ class Economy:
         self.jobs = county_jobs()
         self.emp_ind = county_employees_by_industry()
         self.employees = uat_employees()
+        self.staff = uat_staff()
         self.gdp, self.gdp_year, self.gva, self.gva_year, self.gdp_updated = county_gdp()
         self.wage = county_wages()
         self.rate = eur_rate(self.gdp_year)
@@ -260,8 +287,11 @@ class Economy:
         self.unemp, self.unemp_period = uat_unemployment()
         self.unemp_year = int(self.unemp_period.split()[-1])
         self.county_employees = defaultdict(float)
+        self.county_staff = defaultdict(lambda: defaultdict(float))
         for p, j in zip(props, uat_state):
             self.county_employees[state_codes[j]] += self.employees.get(p["siruta"]) or 0
+            for k, by in self.staff.items():
+                self.county_staff[k][state_codes[j]] += by.get(p["siruta"], 0)
 
     @staticmethod
     def yields(jobs, gdp):
@@ -307,7 +337,7 @@ class Economy:
     def town_fields(self, siruta, nuts, population):
         employees = self.employees.get(siruta)
         share = employees / self.county_employees[nuts] if employees and self.county_employees[nuts] else None
-        jobs = {k: round(self.emp_ind[nuts].get(k, 0) * share) for k in INDUSTRIES} if share else None
+        jobs = self.town_jobs(siruta, nuts, employees) if share else None
         gdp = round(self.gdp[nuts] * share) if share else None
         return {"jobs": jobs, "employed": round(employees) if employees else None, "employed_year": EMPLOYEES_YEAR,
                 "gdp": gdp, "gdp_year": self.gdp_year if gdp else None, "gdp_population": population,
@@ -315,6 +345,21 @@ class Economy:
                 "unemployment": self.unemployment([siruta]), "unemployment_year": self.unemp_year,
                 "yields": self.yields(jobs, gdp) if jobs else {k: None for k in
                                                                ("food", "production", "gold", "science", "culture")}}
+
+    def town_jobs(self, siruta, nuts, employees):
+        """≈ employees by section: the staff sections by the town's share of the county's staff counts, the rest of
+        its employees in the county's mix of the other sections (so the sections add up to its employees)."""
+        county = self.emp_ind[nuts]
+        jobs = {}
+        for k in STAFF:
+            total = self.county_staff[k][nuts]
+            jobs[k] = county.get(k, 0) * self.staff[k].get(siruta, 0) / total if total else 0
+        rest = [k for k in INDUSTRIES if k not in STAFF]
+        rest_county = sum(county.get(k, 0) for k in rest)
+        left = max(employees - sum(jobs.values()), 0)
+        for k in rest:
+            jobs[k] = left * county.get(k, 0) / rest_county if rest_county else 0
+        return {k: round(jobs[k]) for k in INDUSTRIES}
 
     def nation_meta(self):
         return {"gdp_vintage": f"Eurostat regional accounts, {self.gdp_year} (updated {self.gdp_updated[:10]})",

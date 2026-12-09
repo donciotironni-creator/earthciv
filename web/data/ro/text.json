@@ -20,5 +20,64 @@
     "Population is the resident population at the 2021 census (RPL2021, 1 December 2021), taken from Wikidata's copy of the INS figures; the national sum differs from INS's published total by a few hundred people and one UAT (Grințieș) has no figure yet. Both will be fixed when INS's own UAT file is in the pipeline.",
     "Change is the population by domicile (INS POP107D), 1 January 2021 to {year}: it counts people at their identity-card address, including many who live abroad.",
     "Land shares are from the Sentinel-2 land-cover map sampled 19 times per hex; 752 small UATs own no hex of their own and have no land share."
-  ]
+  ],
+  "citizens.degree": "Not shown: education by town is only in the 2021 census tables, which the map cannot read yet.",
+  "citizens.fields": [
+    [
+      "age",
+      "child",
+      "Children under 15"
+    ],
+    [
+      "age",
+      "young",
+      "Aged 15-34"
+    ],
+    [
+      "age",
+      "elder",
+      "Elders 65+"
+    ]
+  ],
+  "citizens.median_age": "Median age, interpolated from INS's five-year age groups (domicile on 1 January)",
+  "citizens.none": "INS's population table has no row for {name}, so there are no citizen figures here.",
+  "citizens.note": "{vintage}. Age: INS's population by domicile (POP107D) in five-year groups, so children are 0-14. Domicile counts people registered in the town who live abroad, so it leans older than the residents. Education, occupation, commuting and place of birth by town are only in the 2021 census tables, which the map cannot read yet. Figures are rounded (largest remainder) so the row adds up; hover or tap a figure for its share. ▲▼ = at least 1.5× or at most 0.67× Romania's share.",
+  "citizens.phrases": {
+    "age": {
+      "child": [
+        "is a child (under 15)",
+        "are children (under 15)"
+      ],
+      "young": [
+        "is aged 15–34",
+        "are aged 15–34"
+      ],
+      "midlife": [
+        "is aged 35–64",
+        "are aged 35–64"
+      ],
+      "elder": [
+        "is 65 or older",
+        "are 65 or older"
+      ]
+    }
+  },
+  "citizens.row_missing": "INS publishes this by town only in the 2021 census tables, which the map cannot read yet (education, occupation, how people get to work and where people were born), so this row is left out.",
+  "citizens.short": {
+    "age": {
+      "child": "Under 15",
+      "young": "15–34",
+      "midlife": "35–64",
+      "elder": "65+"
+    }
+  },
+  "cv.districts_counting": "INS publishes employees by industry for counties, not towns. Each county's employees in education, health and culture are shared among its towns by INS counts by locality (teachers, medical staff, staff of libraries, theatres and museums), so those are the town's own; the other industries are the county's mix, scaled to the town's employees. Read those as the county's industry concentrated in this town, not as a count of its own workers.",
+  "cv.districts_note": "{vintage}. ×N = location quotient against Romania: estimates, not counts. INS publishes no port, aviation or defence employees by place, so there are no Harbor, Aerodrome or Encampment districts.",
+  "cv.economy_note": "Eurostat GDP, {gdp_year}, current prices in euros (ECB average rate), counted where the work is done. For a town: ≈ its county's GDP × its share of the county's employees.",
+  "cv.economy_note.no_gdp": "No GDP estimate for this town: INS lists no employees for it.",
+  "cv.legend_districts_counted": "employees",
+  "cv.legend_districts_source": "estimated from county employees",
+  "cv.no_districts": "{name} has no employees-by-industry estimate, so it has no industry districts.",
+  "cv.spread_like": "Romania's",
+  "cv.workforce_note": "INS employees by CAEN section for the county (FOM104I), shared with the town by locality counts for education, health and culture and by its employees for the rest: an estimate, counted where people work."
 }

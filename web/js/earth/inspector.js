@@ -243,7 +243,7 @@ export function createEarthInspector(dataUrl) {
       const yrTag = (y) => (labelYears && y ? ` (${y})` : "");
       const popLineHtml = (row) => {
         if (row?.population == null) return "";
-        const py = row.growth_years?.[1] ?? (labelYears ? yr : null);
+        const py = row.population_year ?? row.growth_years?.[1] ?? (labelYears ? yr : null);
         const popPart = `<b>${int(row.population)}</b> people${labelYears && py ? ` in ${py}` : ""}`;
         const empPart = row.employed ? ` · ${int(row.employed)} employed${labelYears && empYr ? ` in ${empYr}` : ""}` : "";
         return `<div class="cp-pop">${icon("pop", "👥", { size: 16 })} ${popPart}${empPart}</div>`;

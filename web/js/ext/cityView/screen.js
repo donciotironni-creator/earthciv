@@ -98,7 +98,7 @@ function header(m) {
   const r = c.ranks || {};
   const N = (k) => countOf(cities, k);
   const kind = c.metro === false ? TERMS.area.micro_long ?? "Micropolitan area" : TERMS.area.metro_long ?? "Metropolitan area";
-  const popYear = LABEL_YEARS && yrs ? ` ${yrs[1]}` : ""; // an edition that labels years names the population's
+  const popYear = LABEL_YEARS && (c.population_year ?? yrs) ? ` ${c.population_year ?? yrs[1]}` : ""; // an edition that labels years names the population's
   return `
   <div class="sheet-grip cv-grip" aria-hidden="true"></div>
   <header class="cv-head" style="--sc:${col}">
@@ -268,7 +268,7 @@ function economy(m) {
         usPerCap ? `<small class="${perCap >= usPerCap ? "good" : "bad"}">${NAT} ${money(usPerCap)}</small>` : ""}</div>
       ${sameYear
         ? `<div><span class="lbl">Share of ${esc(NATION.poss)} GDP</span><b>${c.gdp != null && n.gdp ? pct(c.gdp / n.gdp, 2) : "–"}</b><small>${pct(c.population / n.population, 2)} of people</small></div>`
-        : `<div><span class="lbl">Share of ${esc(NATION.poss)} people</span><b>${pct(c.population / n.population, 2)}</b><small>${esc(String(c.growth_years?.[1] ?? ""))}</small></div>`}
+        : `<div><span class="lbl">Share of ${esc(NATION.poss)} people</span><b>${pct(c.population / n.population, 2)}</b><small>${esc(String(c.population_year ?? c.growth_years?.[1] ?? ""))}</small></div>`}
     </div>
     <h4 class="cv-h4">Yields <span class="muted">rank among ${esc(RANKED)}</span></h4>
     <div class="cv-yields">${yields}</div>

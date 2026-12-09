@@ -50,7 +50,7 @@
       "both": "Municipalities & towns"
     }
   },
-  "files": ["world", "cities", "nation", "states", "lenses", "sources", "counties", "resources", "infrastructure", "wonders"],
+  "files": ["world", "cities", "nation", "states", "lenses", "sources", "counties", "resources", "infrastructure", "wonders", "districts", "citizens"],
   "text": "text.json",
   "projection": {
     "kind": "laea",
@@ -69,7 +69,11 @@
       "population": "wikidata_uat",
       "growth": "ins_pop107d",
       "areas": "gisco_lau",
-      "cover": "esri_cover"
+      "cover": "esri_cover",
+      "citizens": "ins_pop107d_age",
+      "gdp": "eurostat_gdp",
+      "unemployment": "ins_som101",
+      "power": "jrc_plants"
     }
   }
 }

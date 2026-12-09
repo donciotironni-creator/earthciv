@@ -213,6 +213,31 @@ class RomaniaTruthTest(unittest.TestCase):
         top = max(range(len(lenses["quakes"])), key=lambda i: lenses["quakes"][i] or -1)
         self.assertEqual(self.abbr[self.world["owner"][top]], "VN", "the most active hex is in Vrancea county")
 
+    def test_city_view_districts_and_ages(self):
+        """University cities are knowledge cities, the seaside is a resort, Mioveni (the Dacia plant) is a factory
+        town; only Bucharest is a capital. The median age by domicile is about 44 (INS: 43.4 for residents in 2021,
+        domicile leans older)."""
+        districts, citizens = load("districts"), load("citizens")
+
+        def town(name):
+            (c,) = self.by_name[name]
+            return c["id"]
+
+        for name in ("București", "Cluj-Napoca", "Iași"):
+            row = districts["cities"][town(name)]
+            self.assertIn("campus", [d["id"] for d in row["districts"]], name)
+            self.assertEqual(row["badge"]["district"], "campus", name)
+        for name in ("Constanța", "Mangalia"):
+            self.assertEqual(districts["cities"][town(name)]["badge"]["district"], "entertainment_complex", name)
+        self.assertEqual(districts["cities"][town("Mioveni")]["badge"]["district"], "industrial_zone")
+        capitals = [k for k, v in districts["cities"].items() if v and v["badge"] and v["badge"]["label"] == "Capital city"]
+        self.assertLessEqual(len(capitals), 1)
+        nat = citizens["national"]["age"]
+        self.assertTrue(43 <= nat["median"] <= 46, nat["median"])
+        self.assertEqual(sum(nat["counts"].values()), nat["total"])
+        self.assertTrue(21_000_000 < nat["total"] < 22_500_000, "domicile population, larger than the 19.05M residents")
+        self.assertEqual(self.nation["population_year"], 2021)
+
     def test_every_county_has_land(self):
         counts = {a: 0 for a in self.abbr}
         for o in self.world["owner"]:
