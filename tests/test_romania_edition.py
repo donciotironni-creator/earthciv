@@ -1,0 +1,192 @@
+"""Truth gates for the Romania edition (web/data/ro): facts a person would catch in two minutes, checked on every run.
+
+These are not format checks. Each one states something true about Romania, checked by hand against its source, and
+fails if the built map says otherwise: a county seat in the wrong county, a banner outside its county, a sea where
+the Danube Delta is. Add a fact whenever a reviewer finds an error, so it cannot come back.
+"""
+
+from __future__ import annotations
+
+import json
+import math
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+DATA = ROOT / "web" / "data" / "ro"
+
+LAND, OCEAN, COAST, LAKE = range(4)
+CENSUS_TOTAL = 19_053_815  # RPL2021, INS definitive results
+
+# The capital of every county (reședința de județ), by vehicle-plate code. Ilfov's is Buftea, a town (oraș).
+COUNTY_SEATS = {
+    "AB": "Alba Iulia", "AR": "Arad", "AG": "Pitești", "BC": "Bacău", "BH": "Oradea", "BN": "Bistrița",
+    "BT": "Botoșani", "BV": "Brașov", "BR": "Brăila", "BZ": "Buzău", "CS": "Reșița", "CL": "Călărași",
+    "CJ": "Cluj-Napoca", "CT": "Constanța", "CV": "Sfântu Gheorghe", "DB": "Târgoviște", "DJ": "Craiova",
+    "GL": "Galați", "GR": "Giurgiu", "GJ": "Târgu Jiu", "HR": "Miercurea Ciuc", "HD": "Deva", "IL": "Slobozia",
+    "IS": "Iași", "IF": "Buftea", "MM": "Baia Mare", "MH": "Drobeta-Turnu Severin", "MS": "Târgu Mureș",
+    "NT": "Piatra Neamț", "OT": "Slatina", "PH": "Ploiești", "SM": "Satu Mare", "SJ": "Zalău", "SB": "Sibiu",
+    "SV": "Suceava", "TR": "Alexandria", "TM": "Timișoara", "TL": "Tulcea", "VS": "Vaslui", "VL": "Râmnicu Vâlcea",
+    "VN": "Focșani", "B": "București",
+}
+# RPL2021 resident population (INS), the largest cities in order.
+LARGEST = ["București", "Cluj-Napoca", "Iași", "Constanța", "Timișoara", "Brașov", "Craiova", "Galați"]
+CENSUS = {"București": 1_716_961, "Cluj-Napoca": 286_598, "Iași": 271_692}
+# Places on the map: (what, lon, lat, check)
+PLACES = [
+    ("Danube Delta, Sulina arm", 29.45, 45.15, ("county", "TL")),
+    ("Black Sea off Constanța", 30.3, 44.1, ("water", (OCEAN, COAST))),
+    ("Făgăraș Mountains, near Moldoveanu", 24.74, 45.60, ("relief_at_least", 3)),
+    ("Retezat Mountains", 22.87, 45.36, ("relief_at_least", 3)),
+    ("Ceahlău massif", 25.95, 46.98, ("relief_at_least", 2)),
+    ("Apuseni, Vlădeasa", 22.8, 46.75, ("relief_at_least", 2)),
+    ("Transylvanian Plateau at Cluj", 23.6, 46.77, ("relief_is", 1)),
+    ("Bărăgan plain", 27.6, 44.6, ("relief_at_most", 1)),
+    ("Hungarian plain west of Oradea", 21.4, 47.1, ("foreign", True)),
+    ("Bulgaria south of the Danube at Ruse", 25.95, 43.75, ("foreign", True)),
+    ("Moldova east of the Prut at Chișinău", 28.85, 47.0, ("foreign", True)),
+]
+
+
+def load(name):
+    return json.loads((DATA / f"{name}.json").read_text(encoding="utf8"))
+
+
+class Grid:
+    """world.json's pointy-top odd-r hex grid (pipeline/core/hexgrid.py)."""
+
+    def __init__(self, g):
+        self.r, self.cols, self.rows = g["radius"], g["cols"], g["rows"]
+
+    def center(self, i):
+        col, row = i % self.cols, i // self.cols
+        return math.sqrt(3) * self.r * (col + 0.5 * (row & 1)), 1.5 * self.r * row
+
+    def cell_at(self, x, y):
+        row_guess = round(y / (1.5 * self.r))
+        best = None
+        for row in range(row_guess - 1, row_guess + 2):
+            for col in range(round(x / (math.sqrt(3) * self.r)) - 1, round(x / (math.sqrt(3) * self.r)) + 2):
+                if 0 <= row < self.rows and 0 <= col < self.cols:
+                    i = row * self.cols + col
+                    d = math.dist(self.center(i), (x, y))
+                    if best is None or d < best[0]:
+                        best = (d, i)
+        return best[1] if best else -1
+
+
+def to_map(lon, lat, proj):
+    from pyproj import Transformer  # build group; skipped below when absent
+    t = Transformer.from_crs(4326, f"+proj=laea +lat_0={proj['lat_0']} +lon_0={proj['lon_0']} +datum=WGS84 +units=m",
+                             always_xy=True)
+    x, y = t.transform(lon, lat)
+    return x / 1000 - proj["west_km"], proj["north_km"] - y / 1000
+
+
+@unittest.skipUnless((DATA / "world.json").exists(), "Romania edition not built")
+class RomaniaTruthTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.world, cls.cities, cls.states = load("world"), load("cities"), load("states")
+        cls.nation, cls.edition = load("nation"), load("edition")
+        cls.grid = Grid(cls.world["grid"])
+        cls.abbr = [s["abbr"] for s in cls.world["states"]]
+        cls.by_name = {}
+        for c in cls.cities:
+            cls.by_name.setdefault(c["name"], []).append(c)
+
+    def test_counts(self):
+        self.assertEqual(len(self.world["states"]), 42)
+        self.assertEqual(len(self.world["counties"]), 3181)
+        self.assertEqual(len({c["geoid"] for c in self.world["counties"]}), 3181, "SIRUTA codes are unique")
+        types = [c["type"] for c in self.world["counties"]]
+        self.assertEqual((types.count("municipiu"), types.count("oraș"), types.count("comună")), (103, 216, 2862))
+
+    def test_every_county_seat_is_a_town_of_its_own_county(self):
+        for abbr, name in COUNTY_SEATS.items():
+            with self.subTest(county=abbr, seat=name):
+                found = [c for c in self.cities if c["name"].replace("-", " ") == name.replace("-", " ")
+                         and c["states"] == [abbr]]
+                self.assertEqual(len(found), 1, f"{name} not found once in {abbr}")
+                expected_metro = name != "Buftea"
+                self.assertEqual(found[0]["metro"], expected_metro, f"{name}: municipiu flag")
+
+    def test_banners_sit_in_their_own_county(self):
+        """The Harvard-in-Maine gate: a town's banner hex and its true position are in its county."""
+        for c in self.cities:
+            with self.subTest(town=c["name"]):
+                self.assertEqual(self.abbr[self.world["owner"][c["cell"]]], c["states"][0], "banner hex")
+                # The true position is inside the town's own UAT (the build checks that on the boundaries). At 5 km
+                # a town near a county line can sit in a hex its neighbour owns, but never far from its own county.
+                mine = [i for i, o in enumerate(self.world["owner"]) if o >= 0 and self.abbr[o] == c["states"][0]]
+                gap = min(math.dist(self.grid.center(i), (c["x"], c["y"])) for i in mine)
+                self.assertLess(gap, 2 * self.grid.r, "true position is far from its county")
+
+    def test_banner_cells_are_unique(self):
+        cells = [c["cell"] for c in self.cities]
+        self.assertEqual(len(cells), len(set(cells)))
+
+    def test_largest_cities_in_order(self):
+        ranked = [c["name"] for c in sorted(self.cities, key=lambda c: -c["population"])][:len(LARGEST)]
+        self.assertEqual(ranked, LARGEST)
+        for name, people in CENSUS.items():
+            self.assertEqual(self.by_name[name][0]["population"], people, name)
+        self.assertTrue(self.by_name["București"][0]["capital"])
+        self.assertEqual(sum(c["capital"] for c in self.cities), 1)
+
+    def test_national_total_close_to_ins(self):
+        total = self.nation["nation"]["population"]
+        self.assertLess(abs(total - CENSUS_TOTAL) / CENSUS_TOTAL, 0.0005, f"{total:,} vs INS {CENSUS_TOTAL:,}")
+        self.assertEqual(total, sum(s["population"] for s in self.states), "counties add up to the nation")
+
+    def test_every_county_has_land(self):
+        counts = {a: 0 for a in self.abbr}
+        for o in self.world["owner"]:
+            if o >= 0:
+                counts[self.abbr[o]] += 1
+        for abbr, n in counts.items():
+            with self.subTest(county=abbr):
+                self.assertGreaterEqual(n, 3 if abbr == "B" else 20)
+
+    def test_land_cover_is_plausible(self):
+        """Tree cover seen from space is 33-37% (Global Forest Watch; the legal forest fund is 29%), arable land ~39%."""
+        land = [i for i, o in enumerate(self.world["owner"]) if o >= 0 and self.world["cover"][i] > 0]
+        share = {k: sum(self.world["pct"][k][i] for i in land) / len(land) / 100 for k in ("forest", "crop")}
+        self.assertTrue(0.28 <= share["forest"] <= 0.42, share)
+        self.assertTrue(0.35 <= share["crop"] <= 0.50, share)
+
+    def test_relief_is_about_a_third_each(self):
+        """Romania is about a third plains, a third hills and plateaus and a third mountains (textbook: 33/36/31)."""
+        land = [r for r, o in zip(self.world["relief"], self.world["owner"]) if o >= 0]
+        share = {k: sum(1 for r in land if (r >= 2 if k == 2 else r == k)) / len(land) for k in (0, 1, 2)}
+        self.assertTrue(0.30 <= share[0] <= 0.45, share)
+        self.assertTrue(0.30 <= share[1] <= 0.45, share)
+        self.assertTrue(0.20 <= share[2] <= 0.35, share)
+
+    def test_places(self):
+        try:
+            import pyproj  # noqa: F401
+        except ImportError:
+            self.skipTest("pyproj not installed (uv run --group build)")
+        proj = self.edition["projection"]
+        for what, lon, lat, (kind, want) in PLACES:
+            with self.subTest(place=what):
+                cell = self.grid.cell_at(*to_map(lon, lat, proj))
+                owner, water = self.world["owner"][cell], self.world["water"][cell]
+                if kind == "county":
+                    self.assertGreaterEqual(owner, 0)
+                    self.assertEqual(self.abbr[owner], want)
+                elif kind == "water":
+                    self.assertIn(water, want)
+                elif kind == "foreign":
+                    self.assertEqual(owner, -2)
+                elif kind == "relief_at_least":
+                    self.assertGreaterEqual(self.world["relief"][cell], want)
+                elif kind == "relief_is":
+                    self.assertEqual(self.world["relief"][cell], want)
+                elif kind == "relief_at_most":
+                    self.assertLessEqual(self.world["relief"][cell], want)
+
+
+if __name__ == "__main__":
+    unittest.main()

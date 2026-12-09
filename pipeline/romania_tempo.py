@@ -15,6 +15,7 @@ force) to refresh it. Locality labels start with the SIRUTA code ("1017 MUNICIPI
 from __future__ import annotations
 
 import csv
+import hashlib
 import io
 import json
 import time
@@ -70,7 +71,7 @@ def _pivot(code: str, m: dict, selection: list[list[int]], cache: Path, force: b
 
 
 def locality_table(code: str, pick: dict[int, list[str]] | None = None, years: list[int] | None = None,
-                   force: bool = False) -> list[dict]:
+                   force: bool = False, periods: list[str] | None = None) -> list[dict]:
     """Every row of a TEMPO table that has a county and a locality dimension.
 
     `pick` maps a dimension's position (0-based, in dimensionsMap order) to the option labels to ask for; any other
@@ -91,12 +92,7 @@ def locality_table(code: str, pick: dict[int, list[str]] | None = None, years: l
         if i in (jud, loc):
             fixed.append(None)
         elif i == year_dim:
-            wanted = {f"anul {y}" for y in years} if years else None
-            ids = [o["nomItemId"] for o in opts if wanted is None or _norm(o["label"]) in wanted]
-            if years and len(ids) != len(years):
-                have = [o["label"].strip() for o in opts]
-                raise ValueError(f"{code}: years {years} not all in {have}")
-            fixed.append(ids)
+            fixed.append(_period_ids(code, opts, years, periods))
         elif i in pick:
             wanted = {_norm(x) for x in pick[i]}
             ids = [o["nomItemId"] for o in opts if _norm(o["label"]) in wanted]
@@ -112,7 +108,8 @@ def locality_table(code: str, pick: dict[int, list[str]] | None = None, years: l
         localities = [o["nomItemId"] for o in dims[loc]["options"] if o.get("parentId") == c["nomItemId"]]
         selection = [ids if ids is not None else ([c["nomItemId"]] if i == jud else localities)
                      for i, ids in enumerate(fixed)]
-        tag = "-".join(str(y) for y in years) if years else "all"
+        tag = "-".join(str(y) for y in years) if years else "_".join(x.split()[-2][:3] + x.split()[-1] for x in periods) \
+            if periods else "all"
         picked = "_".join(f"{i}{len(v)}" for i, v in sorted(pick.items()))
         rows = _pivot(code, m, selection, CACHE / code / f"{c['nomItemId']}_{tag}{'_' + picked if picked else ''}.csv",
                       force)
@@ -127,7 +124,93 @@ def locality_table(code: str, pick: dict[int, list[str]] | None = None, years: l
             except ValueError:
                 value = None
             out.append({"siruta": siruta, "county": r[jud].strip(), "year": int(r[year_dim].split()[-1]),
+                        "period": r[year_dim].strip(),
                         "dims": {i: r[i].strip() for i in pick}, "value": value})
+    return out
+
+
+def _period_ids(code, opts, years, periods):
+    if periods:
+        wanted = {_norm(x) for x in periods}
+    elif years:
+        wanted = {f"anul {y}" for y in years}
+    else:
+        return [o["nomItemId"] for o in opts]
+    ids = [o["nomItemId"] for o in opts if _norm(o["label"]) in wanted]
+    if len(ids) != len(wanted):
+        have = [o["label"].strip() for o in opts][-6:]
+        raise ValueError(f"{code}: periods {sorted(wanted)} not all in … {have}")
+    return ids
+
+
+def latest_period(code: str, prefix: str = "luna") -> str:
+    """The newest option of a table's time dimension whose label starts with `prefix` ("Luna", "Anul")."""
+    m = meta(code)
+    for dim in m["dimensionsMap"]:
+        labels = [o["label"].strip() for o in dim["options"]]
+        if any(_norm(x).startswith(("anul", "luna", "trimestrul")) for x in labels):
+            return [x for x in labels if _norm(x).startswith(prefix)][-1]
+    raise ValueError(f"{code} has no time dimension")
+
+
+# Counties in TEMPO's region dimension (no diacritics), by NUTS 3 code: the build stops if any is missing.
+COUNTY_LABELS = {
+    "RO111": "Bihor", "RO112": "Bistrita-Nasaud", "RO113": "Cluj", "RO114": "Maramures", "RO115": "Satu Mare",
+    "RO116": "Salaj", "RO121": "Alba", "RO122": "Brasov", "RO123": "Covasna", "RO124": "Harghita", "RO125": "Mures",
+    "RO126": "Sibiu", "RO211": "Bacau", "RO212": "Botosani", "RO213": "Iasi", "RO214": "Neamt", "RO215": "Suceava",
+    "RO216": "Vaslui", "RO221": "Braila", "RO222": "Buzau", "RO223": "Constanta", "RO224": "Galati", "RO225": "Tulcea",
+    "RO226": "Vrancea", "RO311": "Arges", "RO312": "Calarasi", "RO313": "Dambovita", "RO314": "Giurgiu",
+    "RO315": "Ialomita", "RO316": "Prahova", "RO317": "Teleorman", "RO321": "Municipiul Bucuresti", "RO322": "Ilfov",
+    "RO411": "Dolj", "RO412": "Gorj", "RO413": "Mehedinti", "RO414": "Olt", "RO415": "Valcea", "RO421": "Arad",
+    "RO422": "Caras-Severin", "RO423": "Hunedoara", "RO424": "Timis",
+}
+
+
+def county_table(code: str, pick: dict[int, list[str]] | None = None, years: list[int] | None = None,
+                 periods: list[str] | None = None, force: bool = False) -> list[dict]:
+    """Rows of a TEMPO table broken down by county (a 'macroregiuni, regiuni de dezvoltare si judete' dimension, or a
+    'Judete' one without localities), for the 42 counties only. Returns dicts: nuts, year, period, dims, value."""
+    m = meta(code, force)
+    dims = m["dimensionsMap"]
+    region = next(i for i, d in enumerate(dims) if "judet" in _norm(d["label"]))
+    year_dim = next(i for i, d in enumerate(dims)
+                    if any(_norm(o["label"]).startswith(("anul", "luna", "trimestrul")) for o in d["options"]))
+    by_label = {_norm(o["label"]): o["nomItemId"] for o in dims[region]["options"]}
+    missing = [v for v in COUNTY_LABELS.values() if _norm(v) not in by_label]
+    if missing:
+        raise ValueError(f"{code}: counties not found in its region dimension: {missing}")
+    nuts_of = {_norm(v): k for k, v in COUNTY_LABELS.items()}
+    pick = pick or {}
+    selection = []
+    for i, dim in enumerate(dims):
+        opts = dim["options"]
+        if i == region:
+            selection.append([by_label[_norm(v)] for v in COUNTY_LABELS.values()])
+        elif i == year_dim:
+            selection.append(_period_ids(code, opts, years, periods))
+        elif i in pick:
+            wanted = {_norm(x) for x in pick[i]}
+            ids = [o["nomItemId"] for o in opts if _norm(o["label"]) in wanted]
+            if len(ids) != len(wanted):
+                raise ValueError(f"{code}: dim {i} ({dim['label']}) lacks some of {pick[i]}")
+            selection.append(ids)
+        else:
+            total = [o["nomItemId"] for o in opts if _norm(o["label"]) in ("total", "total economie")]
+            selection.append(total or [o["nomItemId"] for o in opts])
+    key = hashlib.sha1(json.dumps(selection).encode()).hexdigest()[:10]
+    rows = _pivot(code, m, selection, CACHE / code / f"counties_{key}.csv", force)
+    out = []
+    for r in rows:
+        label = _norm(r[region])
+        if label not in nuts_of:
+            continue
+        raw = r[-1].strip()
+        try:
+            value = float(raw)
+        except ValueError:
+            value = None
+        out.append({"nuts": nuts_of[label], "year": int(r[year_dim].split()[-1]), "period": r[year_dim].strip(),
+                    "dims": {i: r[i].strip() for i in pick}, "value": value})
     return out
 
 

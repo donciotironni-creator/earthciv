@@ -32,21 +32,22 @@ from pyproj import Transformer
 from shapely.geometry import shape
 from shapely.ops import unary_union
 
+from . import romania_economy as economy
 from . import romania_tempo as tempo
 from .build.lenses import DOMAIN_NOTE, percentile_domain
 from .build.world import (
     COAST,
     COAST_DEPTH_M,
     COVER,
+    FLAT,
     HILLS,
     LAKE,
     LAND,
     MOUNTAINS,
     OCEAN,
-    RELIEF_TABLE,
+    PEAKS,
     URBAN_MIN_PCT,
     WATER_TABLE,
-    classify_relief,
     clip_polyline,
     is_valley_floor,
 )
@@ -76,6 +77,32 @@ UAT_TYPES = {"Q640364": "municipiu", "Q16858213": "oraș", "Q659103": "comună"}
 # Forest is one class in the Sentinel-2 map; Romania's forests change with height (oak and beech below, beech-fir
 # mixes in the middle, spruce above), so a forest hex takes a type from its mean elevation.
 FOREST_MIXED_M, FOREST_CONIFER_M = 800, 1200
+
+# Relief. The U.S. thresholds are tuned to 25 km hexes, whose spread of heights is far larger than a 5 km hex's;
+# with them the Carpathians came out as hills. Romanian geography divides the land into plains (under ~200-300 m),
+# hills and plateaus, and mountains (from ~600-800 m), about a third each; these thresholds, on a hex's mean height
+# and its spread, give 38% / 38% / 24% (the textbook 31% mountains also counts the depressions inside the range).
+MOUNTAIN_MEAN_M, MOUNTAIN_STD_M = 600, 150
+HILL_MEAN_M, HILL_STD_M = 200, 40
+ALPINE_MEAN_M = 1700  # the high ranges above the tree line: Făgăraș, Retezat, Parâng, Bucegi
+RELIEF_TABLE = [
+    {"id": FLAT, "name": "Flat", "rule": f"Mean height under {HILL_MEAN_M} m and spread under {HILL_STD_M} m."},
+    {"id": HILLS, "name": "Hills", "rule": f"Mean height {HILL_MEAN_M} m or more, or spread {HILL_STD_M} m or more."},
+    {"id": MOUNTAINS, "name": "Mountains",
+     "rule": f"Mean height {MOUNTAIN_MEAN_M} m or more, or spread {MOUNTAIN_STD_M} m or more."},
+    {"id": PEAKS, "name": "Peaks", "rule": f"Mean height {ALPINE_MEAN_M} m or more (alpine)."},
+]
+
+
+def classify_relief(mean: float, std: float) -> int:
+    if mean >= ALPINE_MEAN_M:
+        return PEAKS
+    if mean >= MOUNTAIN_MEAN_M or std >= MOUNTAIN_STD_M:
+        return MOUNTAINS
+    if mean >= HILL_MEAN_M or std >= HILL_STD_M:
+        return HILLS
+    return FLAT
+
 
 # Counties by NUTS 3 code: (vehicle-plate abbreviation, name). The name must match GISCO's NUTS name once cedillas
 # are read as commas (ş→ș, ţ→ț); the build checks it.
@@ -167,6 +194,8 @@ source("natural_earth", "Natural Earth v5.1.2", "Natural Earth", "https://www.na
        "Neighbouring countries, lakes and rivers (with the European supplement for smaller rivers).", {
            f"{layer}.json": f"{EARTH}/ne_10m_{layer}.geojson"
            for layer in ("admin_0_countries", "lakes", "rivers_lake_centerlines", "rivers_europe")})
+
+economy.register_sources(source)
 
 # Esri land-cover colours (from the service's legend) -> world.json cover ids; 12 marks water, 0 no data.
 # Trees map to 1 here and are split by elevation later.
@@ -433,7 +462,7 @@ def build(radius):
             values = [v for v in samples if v >= -100]
             height_m = statistics.mean(values) if values else 0
             relief = classify_relief(max(height_m, 0), statistics.pstdev(values) if values else 0)
-            if relief in (HILLS, MOUNTAINS) and is_valley_floor(values):
+            if relief in (HILLS, MOUNTAINS) and height_m < HILL_MEAN_M and is_valley_floor(values):
                 relief -= 1
             metrics["elev"].append(round(height_m))
             metrics["elev_max"].append(max(0, max(values, default=0)))
@@ -514,7 +543,9 @@ def build(radius):
     state_members = [[s for s, j in zip(sirutas, uat_state) if j == i] for i in range(len(states))]
     state_series = [total(m) for m in state_members]
     national = total(sirutas)
-    state_data = [{**s, "fips": s["code"], **figures(state_series[i], year), "ranks": {}}
+    econ = economy.Economy(props, uat_state, state_codes)
+    state_data = [{**s, "fips": s["code"], **figures(state_series[i], year),
+                   **econ.state_fields(s["code"], state_series[i]["census"], state_members[i]), "ranks": {}}
                   for i, s in enumerate(states)]
     land_of = defaultdict(list)
     for cell, o in enumerate(owners):
@@ -525,7 +556,7 @@ def build(radius):
         s["land"] = {k: round(sum(pct[k][c] for c in cells) / len(cells) / 100, 3) for k in pct} if cells else None
         s["energy"] = None
 
-    places = city_sites(props, shapes, series, year, grid, xy, owners, county, uat_state, states)
+    places = city_sites(props, shapes, series, year, grid, xy, owners, county, uat_state, states, econ)
     add_ranks(state_data, places)
     cover_table = [{"id": 0, "key": "none", "name": "No cover sample"}] + [
         {"id": i, "key": key, "name": name, "color": color,
@@ -550,11 +581,11 @@ def build(radius):
     write("nation", {
         "country": "Romania", "year": year, "vintage": "RPL2021 census; INS population by domicile",
         "population_vintage": f"RPL2021 resident population (1 Dec 2021); growth by domicile 1 Jan {GROWTH_START}–{year}",
-        "nation": {**figures(national, year)},
-        "yields": YIELDS, "industries": {}})
+        "nation": {**figures(national, year), **econ.nation_fields(national["census"])},
+        "yields": economy.YIELDS, **econ.nation_meta()})
     uat_cells = uat_hexes(grid, xy, shapes, county, props)
     city_of = {p["siruta"]: c["id"] for c in places for p in props if p["siruta"] == c["id"]}
-    build_lenses(props, series, year, county, pct, owners)
+    build_lenses(props, series, year, county, pct, owners, econ, uat_state, state_codes)
     write("counties", counties_table(props, series, year, county, uat_cells, city_of, pct))
 
     land = sum(1 for o in owners if o >= 0)
@@ -604,7 +635,7 @@ def uat_hexes(grid, xy, shapes, county, props):
     return cells
 
 
-def city_sites(props, shapes, series, year, grid, xy, owners, county, uat_state, states):
+def city_sites(props, shapes, series, year, grid, xy, owners, county, uat_state, states, econ):
     """Towns: every municipiu and oraș, one UAT each (functional urban areas come later). The banner sits at the
     UAT's seat (Wikidata coordinates) when that point is inside the UAT, else at the UAT's representative point."""
     taken, out = set(), []
@@ -633,7 +664,8 @@ def city_sites(props, shapes, series, year, grid, xy, owners, county, uat_state,
             states=[states[uat_state[i]]["abbr"]], metro=p["type"] == "municipiu", capital=p["siruta"] == "179132",
             x=round(x, 1), y=round(y, 1), cell=int(cell), kind=kind, counties=[p["siruta"]],
             footprint=sorted({c for c in range(grid.size) if county[c] == i} | {int(cell)}),
-            pop_series=None, **figures(s, year)))
+            pop_series=None, **{**figures(s, year),
+                                **econ.town_fields(p["siruta"], states[uat_state[i]]["code"], s["census"])}))
     return sorted(out, key=lambda c: -(c["population"] or 0))
 
 
@@ -644,6 +676,11 @@ def add_ranks(states, places):
 
     for s in states:
         s["ranks"] = {}
+    for key in ("food", "production", "gold", "science", "culture"):
+        ranked = rank(states, lambda s, key=key: s["yields"][key])
+        for s in states:
+            if id(s) in ranked:
+                s["ranks"][key] = ranked[id(s)]
     for c in places:
         c["ranks"] = {}
     for key in ("population", "gdp", "gdp_per_capita", "growth", "food", "production", "gold", "science", "culture"):
@@ -662,7 +699,7 @@ def add_ranks(states, places):
 
 # -------------------------------------------------------------------------------------------------------------- lenses
 
-def build_lenses(props, series, year, county, pct, owners):
+def build_lenses(props, series, year, county, pct, owners, econ, uat_state, state_codes):
     def spread(per_uat):
         return [per_uat[i] if i >= 0 else None for i in county]
 
@@ -696,6 +733,44 @@ def build_lenses(props, series, year, county, pct, owners):
                         "are a month apart." + DOMAIN_NOTE,
          "values": spread(resident_ratio)},
     ]
+    unemp = [econ.unemp.get(p["siruta"], (None, None, None))[2] for p in props]
+    employees = [round(1000 * econ.employees[p["siruta"]] / series[p["siruta"]]["census"])
+                 if econ.employees.get(p["siruta"]) is not None and series[p["siruta"]]["census"] else None
+                 for p in props]
+    wage = [econ.wage.get(state_codes[j]) for j in uat_state]
+    gdp_pc = [round(econ.gdp[state_codes[j]] / sum(series[q["siruta"]]["census"] for q, k in zip(props, uat_state)
+                                                   if k == j)) for j in uat_state]
+    lenses += [
+        {"id": "unemployment", "group": "prosperity", "name": "Unemployment", "icon": "l-poverty", "emoji": "📉",
+         "unit": "% of labour resources", "format": "pct", "scale": "linear", "higher_is": "bad",
+         "source": "ins_som101", "ramp": ["#1d3b2a", "#3f7a4a", "#a9c46a", "#f0d58a", "#e0894f", "#b23a2e"],
+         "description": f"People registered as unemployed with ANOFM ÷ the labour resources of the UAT that covers "
+                        f"most of the hex ({econ.unemp_period}, INS SOM101F). Registered unemployment misses people "
+                        "who look for work without registering, and people working abroad count in the labour "
+                        "resources of their domicile, which lowers rates in places many have left." + DOMAIN_NOTE,
+         "values": spread(unemp)},
+        {"id": "employees", "group": "prosperity", "name": "Jobs here", "icon": "l-income", "emoji": "🏭",
+         "unit": "employees per 1,000 residents", "format": "int", "scale": "log", "higher_is": "neutral",
+         "source": "ins_fom104", "ramp": ["#1b1035", "#3b2a6b", "#4f5fa8", "#5fa0c0", "#a6dcb0", "#f4f9c8"],
+         "description": f"Average employees of the units in the UAT ({economy.EMPLOYEES_YEAR}, INS FOM104D) per 1,000 "
+                        "residents at the 2021 census. High where people commute in to work (towns, industrial "
+                        "platforms), low in dormitory suburbs and farming villages; the self-employed are not "
+                        "counted, and a firm's staff may be counted at its registered office." + DOMAIN_NOTE,
+         "values": spread(employees)},
+        {"id": "wage", "group": "prosperity", "name": "Net wage", "icon": "l-income", "emoji": "💶",
+         "unit": "lei a month", "format": "int", "scale": "linear", "higher_is": "good", "source": "ins_fom106h",
+         "ramp": ["#2a1b2e", "#5a2d5f", "#8f4a7a", "#c77a7a", "#e9b98a", "#f9efc4"],
+         "description": f"Average net monthly earnings of employees in the county ({economy.WAGE_YEAR}, INS FOM106H), "
+                        "one value per county." + DOMAIN_NOTE,
+         "values": [wage[i] if i >= 0 else None for i in county]},
+        {"id": "gdp_per_capita", "group": "prosperity", "name": "GDP per person", "icon": "l-income", "emoji": "💰",
+         "unit": "euros per resident", "format": "int", "scale": "log", "higher_is": "good", "source": "eurostat_gdp",
+         "ramp": ["#2b1a0e", "#5e3a17", "#9a6424", "#d39a3a", "#f2cf6a", "#fff4c2"],
+         "description": f"County GDP in {econ.gdp_year} (Eurostat, current prices) ÷ its residents at the 2021 "
+                        "census, one value per county. Counted where the work is done, so Ilfov's and Bucharest's "
+                        "commuters raise Bucharest's figure." + DOMAIN_NOTE,
+         "values": [gdp_pc[i] if i >= 0 else None for i in county]},
+    ]
     for lens in lenses:
         lens["domain"] = percentile_domain(lens["values"], lens["scale"] == "log")
     for key, id, name, emoji, ramp, words in (
@@ -706,10 +781,14 @@ def build_lenses(props, series, year, county, pct, owners):
         lenses.append({"id": id, "group": "land", "name": name, "icon": f"l-{id}", "emoji": emoji, "unit": "% of land",
                        "format": "pct", "scale": "linear", "domain": [0, 1], "higher_is": "neutral",
                        "source": "esri_cover", "ramp": ramp,
-                       "description": f"Share of the hex's 19 Sentinel-2 land samples that are {words}.",
+                       "description": f"Share of the hex's 19 Sentinel-2 land samples that are {words}." + (
+                           " This is tree cover seen from space (37% of Romania's land on this map), which includes "
+                           "orchards, wooded pastures and trees outside the forest fund; the legal forest fund is about "
+                           "29% of the country (INS)." if id == "forest" else ""),
                        "values": [round(v / 100, 2) if o >= 0 else None for v, o in zip(pct[key], owners)]})
     write("lenses", {"vintage": f"RPL2021; INS POP107D {GROWTH_START}–{year}; Sentinel-2 land cover",
-                     "groups": [{"id": "people", "name": "People"}, {"id": "land", "name": "Land"}],
+                     "groups": [{"id": "people", "name": "People"}, {"id": "prosperity", "name": "Prosperity"},
+                                {"id": "land", "name": "Land"}],
                      "lenses": lenses})
 
 
