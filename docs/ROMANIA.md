@@ -1,0 +1,78 @@
+# Romania edition
+
+Romania's 41 counties (județe) and Bucharest, 3,181 UATs (municipii, orașe, comune) and 319 towns on a hex map, built
+from public data by `pipeline/romania.py`:
+
+```sh
+uv run --group build python -m pipeline.romania          # downloads what is missing, then builds web/data/ro/
+uv run --group build python -m unittest tests.test_romania_edition
+```
+
+Every input is registered in `sources.json` (the Almanac), with the address it was read from, when, and its sha256.
+The tests in `tests/test_romania_edition.py` are facts a person checked by hand against their source; add one whenever
+a reviewer finds an error, so it cannot come back.
+
+## Rules that hold everywhere
+
+* **Joins by code, never by name.** UATs by SIRUTA code (GISCO's LAU ids are `RO_` + SIRUTA, INS TEMPO labels start
+  with it, Wikidata has it as P843), counties by NUTS 3 code. Names are only displayed.
+* **Every point is checked against a polygon.** A UAT's county is checked two ways (GISCO NUTS polygon, Wikidata P131)
+  and the build stops on any mismatch; a town's banner sits at its seat only when the seat lies inside its UAT.
+* **Missing is null, never 0.** Estimates are marked: fields ending in `_estimated`, and ≈ in the text.
+* **Romanian sites refuse automated clients** (INS's main site, data.gov.ro, the census site, ANRE, ANCPI). TEMPO-Online
+  answers; the rest is read from EU and open sources (Eurostat, GISCO, JRC, Wikidata). Nothing is scraped past an
+  anti-bot check.
+
+## Map
+
+| Layer | Source | Rule |
+|---|---|---|
+| UATs and counties | GISCO LAU 2024 and NUTS 2024 (1:1 million) | Each hex belongs to the county and UAT under most of its 7 sample points (centre and six at 0.6 R) |
+| Projection, grid | Lambert azimuthal equal-area centred on 46° N 25° E | Pointy-top hexes of 5 km radius (the US uses 25 km); 752 UATs are too small to own a hex |
+| Relief | ETOPO1 (1 arc-minute) | Mean ≥ 1,700 m peaks; mean ≥ 600 m or std ≥ 150 m mountains; mean ≥ 200 m or std ≥ 40 m hills; else plains. About 38 / 38 / 24 % plains / hills / mountains (the textbook thirds are 33 / 36 / 31) |
+| Land cover | Esri Sentinel-2 10 m land cover | 19 samples per hex. Trees are one class: drawn deciduous below 800 m mean elevation, mixed to 1,200 m, conifer above (a rule of thumb, not a measurement). Tree cover seen from space is ~37 %; the legal forest fund is 29 % |
+| Water, rivers, neighbours | Natural Earth v5.1.2 | The Black Sea by ETOPO depth; lakes and the Delta's open water also from the land-cover map |
+
+## People
+
+* **Population** is the RPL2021 census (resident population on 1 December 2021) per UAT, read from Wikidata's copies
+  of INS's figures; their sum is checked against INS's national total (19,053,815; the gap is +204). One UAT
+  (Grințieș) has no figure and is estimated from its domicile population (≈ 1,901, flagged). INS's own UAT file will
+  replace Wikidata when it can be downloaded.
+* **Growth** is the population by domicile (INS POP107D) from 1 January 2021 to 1 January 2026. Domicile counts people
+  who live abroad, so it is higher than the resident population; the residents ÷ domicile lens shows by how much.
+
+## Economy (`pipeline/romania_economy.py`)
+
+| Figure | Source | Rule |
+|---|---|---|
+| Jobs by industry (yields) | INS FOM103G, civil employed population by CAEN Rev.3 section and county, 2025 | Food = A; Production = B, C and F; Science = J, K and N; Culture = S. CAEN Rev.3 renamed the section letters: check `SECTIONS` before changing a mapping |
+| GDP (Gold) | Eurostat nama_10r_3gdp (NUTS 3, current prices), 2024 | In euros as Eurostat publishes them. INS reports in lei; Eurostat converts at the ECB's annual average (2024: 1 € = 4.9746 lei, `ert_bil_eur_a`). The build checks GDP in lei ÷ GDP in euros against that rate and stops if they differ by more than 0.1 %; the rate is in `nation.json` `exchange_rate` and in every GDP description |
+| GDP by industry | Eurostat nama_10r_3gva, NACE A*10, 2024 | Gross value added at basic prices |
+| Net wage | INS FOM106H, 2025 | Lei a month, one value per county |
+| Unemployment | INS SOM101E and SOM101F, the latest month | Registered unemployed ÷ labour resources, by UAT, summed for counties and the nation. Lower than the ILO survey rate |
+| Towns | INS FOM104D (employees by UAT), FOM104I (by county and section) | ≈ the county's mix of sections × the town's share of the county's employees; GDP likewise. Both are flagged estimated |
+
+## Resources (`pipeline/romania_resources.py`)
+
+| Layer | Source | Rule |
+|---|---|---|
+| Power plants | JRC Open Power Plants Database v1.0 (2019) | Units summed by plant; plants of 25 MW or more. Each point is checked against WRI's Global Power Plant Database and Wikidata's power stations: kept when either has a station within 10 km, else moved to WRI's point of the same name when Wikidata confirms it (HPP Stejaru, 306 km; HPP Mărișelu, 117 km), else left out and named in the type's description (three Dobrogea wind farms). Plants closed since 2019 still show; most wind and solar parks are not in the database |
+| Mines | Wikidata | Items in Romania that are mines, with their products. Copper is preferred over gold for mixed ores (Roșia Poieni). Quarries, generic labels and points rounded to a tenth of a degree (Ditrău, at 25.0 / 46.0) are left out. Not an inventory |
+| Oil and gas fields | Wikidata | Items whose class is an oil or gas field. Not an inventory |
+| County `energy` | the plants above | MW by type, mapped plants only |
+
+## Map layers (`pipeline/romania_layers.py`)
+
+| Layer | Source | Rule |
+|---|---|---|
+| Roads | Natural Earth 1:10m | Scale rank 8 or less; class 0 is Natural Earth's expressway flag (motorways), ferry routes left out. Map art: recent motorways are missing |
+| Rail | Natural Earth 1:10m | Tier 0 is scale rank 5 or less |
+| Airports | Eurostat avia_paoa, latest year; OurAirports positions by ICAO code | Passengers carried; boardings are departing passengers as reported. Large 5M+, medium 1M+. Airports with no figure for the year (Brașov, Constanța and small ones) are not shown, and the rule says which |
+| Ports | Eurostat mar_mg_aa_pwhd | Goods handled; Constanța is Romania's only port in the table. Danube ports have no open port-level figures |
+| World Heritage | UNESCO's page for Romania (names, inscription years); Wikidata P757 (points) | All 11 properties, one point each: the property's own point, or its first Romanian component when that point is abroad or missing (the beech forests are a property shared by 18 countries) |
+
+## Not yet
+
+City View, advisors' texts, disasters (earthquakes), functional urban areas, a Romanian interface, and INS's own UAT
+census file.

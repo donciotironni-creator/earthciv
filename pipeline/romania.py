@@ -33,6 +33,8 @@ from shapely.geometry import shape
 from shapely.ops import unary_union
 
 from . import romania_economy as economy
+from . import romania_layers as layers
+from . import romania_resources as resources
 from . import romania_tempo as tempo
 from .build.lenses import DOMAIN_NOTE, percentile_domain
 from .build.world import (
@@ -196,6 +198,8 @@ source("natural_earth", "Natural Earth v5.1.2", "Natural Earth", "https://www.na
            for layer in ("admin_0_countries", "lakes", "rivers_lake_centerlines", "rivers_europe")})
 
 economy.register_sources(source)
+resources.register_inputs(source)
+layers.register_inputs(source)
 
 # Esri land-cover colours (from the service's legend) -> world.json cover ids; 12 marks water, 0 no data.
 # Trees map to 1 here and are split by elevation later.
@@ -554,10 +558,13 @@ def build(radius):
     for i, s in enumerate(state_data):
         cells = land_of[i]
         s["land"] = {k: round(sum(pct[k][c] for c in cells) / len(cells) / 100, 3) for k in pct} if cells else None
-        s["energy"] = None
 
     places = city_sites(props, shapes, series, year, grid, xy, owners, county, uat_state, states, econ)
     add_ranks(state_data, places)
+    where = layers.write_layers(write, SOURCE_DIR, grid, xy, owners, states, county, counties, places)
+    resource_doc = resources.resources_doc(SOURCE_DIR, where)
+    resources.state_fields(state_data, resource_doc)
+    write("resources", resource_doc)
     cover_table = [{"id": 0, "key": "none", "name": "No cover sample"}] + [
         {"id": i, "key": key, "name": name, "color": color,
          "rule": (f"Built-up is at least {URBAN_MIN_PCT}% of the hex's land samples." if i == 9 else
@@ -835,7 +842,7 @@ def download_inputs(force):
     for _, files in INPUTS.values():
         for name, url in files.items():
             download(SOURCE_ID, url, name, force=force, timeout=600, headers=headers,
-                     expect_binary=name.endswith((".png", ".json", ".csv", ".gpkg", ".geojson")))
+                     expect_binary=name.endswith((".png", ".json", ".csv", ".gpkg", ".geojson", ".zip", ".shp", ".dbf")))
 
 
 def record_provenance():

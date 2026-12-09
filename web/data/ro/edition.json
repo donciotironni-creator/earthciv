@@ -50,7 +50,7 @@
       "both": "Municipalities & towns"
     }
   },
-  "files": ["world", "cities", "nation", "states", "lenses", "sources", "counties"],
+  "files": ["world", "cities", "nation", "states", "lenses", "sources", "counties", "resources", "infrastructure", "wonders"],
   "text": "text.json",
   "projection": {
     "kind": "laea",

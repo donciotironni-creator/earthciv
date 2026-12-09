@@ -161,6 +161,41 @@ class RomaniaTruthTest(unittest.TestCase):
         self.assertEqual(max(self.states, key=lambda s: s["net_wage"] or 0)["abbr"], "B")
         self.assertEqual(sum(s["gdp"] for s in self.states), nat["gdp"])
 
+    def test_power_plants_and_sites_are_in_their_counties(self):
+        """Positions are checked against a second source; these would catch the JRC errors the build corrects."""
+        res = load("resources")
+        by_name = {i["name"]: i for i in res["items"]}
+        expect = {"NPP Cernavoda": ("nuclear", "CT"), "HPP Portile de Fier I": ("hydro", "MH"),
+                  "HPP Stejaru": ("hydro", "NT"),  # JRC puts it in Constanța county
+                  "HPP Mariselu": ("hydro", "CJ"),  # JRC puts it in Bistrița-Năsăud county
+                  "TPP Turceni": ("coal_plant", "GJ"), "TPP Rovinari": ("coal_plant", "GJ"),
+                  "Salina Turda": ("salt", "CJ"), "Salina Praid": ("salt", "HR"), "Roșia Poieni": ("copper", "AB")}
+        for name, (kind, county) in expect.items():
+            with self.subTest(site=name):
+                self.assertIn(name, by_name)
+                self.assertEqual((by_name[name]["type"], by_name[name]["state"]), (kind, county))
+        self.assertEqual([i["state"] for i in res["items"] if i["type"] == "nuclear"], ["CT"])
+        energy = {s["abbr"]: s["energy"]["total"] for s in self.states}
+        self.assertEqual(max(energy, key=energy.get), "GJ", "Gorj (Turceni, Rovinari) has the most mapped capacity")
+
+    def test_airports_port_and_world_heritage(self):
+        infra, wonders = load("infrastructure"), load("wonders")
+        airports = infra["airports"]
+        self.assertEqual((airports[0]["id"], airports[0]["state"]), ("OTP", "IF"), "Henri Coandă is in Ilfov")
+        self.assertEqual(airports[0]["hub"], "L")
+        where = {a["id"]: a["state"] for a in airports}
+        self.assertEqual((where.get("CLJ"), where.get("TSR"), where.get("IAS")), ("CJ", "TM", "IS"))
+        self.assertTrue(all(a["enplanements"] < a["passengers"] for a in airports if a["enplanements"]))
+        self.assertEqual([(p["name"], p["state"]) for p in infra["ports"]], [("Port of Constanța", "CT")])
+        self.assertGreater(len(infra["roads"]), 300)
+        self.assertGreater(len(infra["rail"]), 300)
+        w = {x["short"]: x["state"] for x in wonders["wonders"]}
+        self.assertEqual(len(w), 11, "UNESCO lists 11 Romanian properties (to 2024)")
+        for short, county in {"Danube Delta": "TL", "Sighișoara": "MS", "Horezu Monastery": "VL",
+                              "Brâncuși Ensemble": "GJ", "Roșia Montană": "AB", "Dacian Fortresses": "HD"}.items():
+            with self.subTest(wonder=short):
+                self.assertEqual(w.get(short), county)
+
     def test_every_county_has_land(self):
         counts = {a: 0 for a in self.abbr}
         for o in self.world["owner"]:
