@@ -75,7 +75,7 @@ YIELDS = [
     {"key": "gold", "icon": "y-gold", "emoji": "💰", "label": "Gold", "color": "#f2c94c", "unit": "eur",
      "industries": [],
      "description": "GDP at current prices in euros (Eurostat regional accounts, NUTS 3), counted where the work is "
-                    "done. Towns: ≈ the county's GDP × the town's share of the county's employees."},
+                    "done. Towns: ≈ the county's GDP × the town's share of the county's employees. {rate}"},
     {"key": "science", "icon": "y-science", "emoji": "🔬", "label": "Science", "color": "#4fa3e0", "unit": "workers",
      "industries": YIELD_INDUSTRIES["science"],
      "description": "Workers in IT, telecoms, publishing and broadcasting (CAEN Rev.3 J, K) and in professional, "
@@ -110,7 +110,9 @@ def register_sources(source):
            "Eurostat re-use policy (CC BY 4.0)", "Latest year", ["Gold (GDP) of counties, towns and Romania",
                                                                  "GDP by industry"],
            "Regional accounts transmitted by INS: GDP at current market prices and gross value added at basic prices "
-           "by NACE Rev.2 A*10 industries, in million euros.", {})
+           "by NACE Rev.2 A*10 industries, in million euros. INS reports in lei; Eurostat converts at the ECB's annual "
+           "average exchange rate (ert_bil_eur_a), and the build checks that GDP in lei ÷ GDP in euros equals that "
+           "rate.", {})
 
 
 # ------------------------------------------------------------------------------------------------------------ Eurostat
@@ -137,6 +139,24 @@ def eurostat(dataset: str, **filters) -> dict:
             n //= size
         out[tuple(reversed(key))] = value
     return {"ids": ids, "values": out, "updated": d.get("updated")}
+
+
+def eur_rate(year: int) -> float:
+    """Lei per euro, the ECB's annual average for `year` (Eurostat ert_bil_eur_a), the rate Eurostat's euro figures use.
+    Checked against the national GDP in both currencies, so a wrong conversion stops the build."""
+    r = eurostat("ert_bil_eur_a", currency="RON", statinfo="AVG")
+    rate = {int(dict(zip(r["ids"], k))["time"]): v for k, v in r["values"].items()}[year]
+    codes = sorted(tempo.COUNTY_LABELS)
+    both = [eurostat("nama_10r_3gdp", unit=u, geo=codes) for u in ("MIO_EUR", "MIO_NAC")]
+    eur, ron = (sum(v for k, v in d["values"].items() if int(dict(zip(d["ids"], k))["time"]) == year) for d in both)
+    if abs(ron / eur / rate - 1) > 0.001:
+        raise ValueError(f"GDP {year}: {ron:,.0f} M lei ÷ {eur:,.0f} M EUR = {ron / eur:.4f}, ECB average {rate}")
+    return rate
+
+
+def rate_note(year: int, rate: float) -> str:
+    return (f"Lei are converted at the ECB's {year} average rate, 1 € = {rate:.4f} lei, the one Eurostat uses "
+            f"(1 lei ≈ {1 / rate:.4f} €).")
 
 
 def county_gdp():
@@ -234,6 +254,9 @@ class Economy:
         self.employees = uat_employees()
         self.gdp, self.gdp_year, self.gva, self.gva_year, self.gdp_updated = county_gdp()
         self.wage = county_wages()
+        self.rate = eur_rate(self.gdp_year)
+        self.yield_meta = [dict(y, description=y["description"].format(rate=rate_note(self.gdp_year, self.rate)).strip())
+                       for y in YIELDS]
         self.unemp, self.unemp_period = uat_unemployment()
         self.unemp_year = int(self.unemp_period.split()[-1])
         self.county_employees = defaultdict(float)
@@ -297,4 +320,7 @@ class Economy:
         return {"gdp_vintage": f"Eurostat regional accounts, {self.gdp_year} (updated {self.gdp_updated[:10]})",
                 "unemployment_vintage": f"INS SOM101, registered unemployment, {self.unemp_period}",
                 "employed_year": JOBS_YEAR, "employed_vintage": f"INS FOM103G, civil employed population {JOBS_YEAR}",
-                "gdp_industries": GDP_INDUSTRIES, "industries": INDUSTRIES}
+                "gdp_industries": GDP_INDUSTRIES, "industries": INDUSTRIES,
+                "exchange_rate": {"year": self.gdp_year, "lei_per_eur": self.rate,
+                                  "source": "ECB annual average (Eurostat ert_bil_eur_a)",
+                                  "note": rate_note(self.gdp_year, self.rate)}}

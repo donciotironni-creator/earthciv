@@ -582,7 +582,7 @@ def build(radius):
         "country": "Romania", "year": year, "vintage": "RPL2021 census; INS population by domicile",
         "population_vintage": f"RPL2021 resident population (1 Dec 2021); growth by domicile 1 Jan {GROWTH_START}–{year}",
         "nation": {**figures(national, year), **econ.nation_fields(national["census"])},
-        "yields": economy.YIELDS, **econ.nation_meta()})
+        "yields": econ.yield_meta, **econ.nation_meta()})
     uat_cells = uat_hexes(grid, xy, shapes, county, props)
     city_of = {p["siruta"]: c["id"] for c in places for p in props if p["siruta"] == c["id"]}
     build_lenses(props, series, year, county, pct, owners, econ, uat_state, state_codes)
@@ -599,21 +599,6 @@ def build(radius):
 
 
 LATEST_DOMICILE = 2026
-YIELDS = [
-    {"key": "food", "icon": "y-food", "emoji": "🌾", "label": "Food", "color": "#7fbf3f", "unit": "workers",
-     "industries": ["agriculture"], "description": "Not built yet: workers in agriculture, forestry and fishing (CAEN A)."},
-    {"key": "production", "icon": "y-production", "emoji": "⚙️", "label": "Production", "color": "#c8743a",
-     "unit": "workers", "industries": ["mining", "manufacturing", "construction"],
-     "description": "Not built yet: workers in mining, manufacturing, utilities and construction (CAEN B–F)."},
-    {"key": "gold", "icon": "y-gold", "emoji": "💰", "label": "Gold", "color": "#e6c14a", "unit": "usd",
-     "industries": [], "description": "Not built yet: GDP (Eurostat regional accounts, NUTS 3)."},
-    {"key": "science", "icon": "y-science", "emoji": "🧪", "label": "Science", "color": "#4aa8e6", "unit": "workers",
-     "industries": ["information", "professional"],
-     "description": "Not built yet: workers in information & communication and professional, scientific and technical "
-                    "activities (CAEN J and M)."},
-    {"key": "culture", "icon": "y-culture", "emoji": "🎭", "label": "Culture", "color": "#b06ad6", "unit": "workers",
-     "industries": ["arts"], "description": "Not built yet: workers in arts, entertainment and recreation (CAEN R)."},
-]
 
 
 def uat_hexes(grid, xy, shapes, county, props):
@@ -768,7 +753,8 @@ def build_lenses(props, series, year, county, pct, owners, econ, uat_state, stat
          "ramp": ["#2b1a0e", "#5e3a17", "#9a6424", "#d39a3a", "#f2cf6a", "#fff4c2"],
          "description": f"County GDP in {econ.gdp_year} (Eurostat, current prices) ÷ its residents at the 2021 "
                         "census, one value per county. Counted where the work is done, so Ilfov's and Bucharest's "
-                        "commuters raise Bucharest's figure." + DOMAIN_NOTE,
+                        "commuters raise Bucharest's figure. " + economy.rate_note(econ.gdp_year, econ.rate)
+                        + DOMAIN_NOTE,
          "values": [gdp_pc[i] if i >= 0 else None for i in county]},
     ]
     for lens in lenses:

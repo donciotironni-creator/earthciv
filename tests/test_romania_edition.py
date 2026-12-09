@@ -139,6 +139,28 @@ class RomaniaTruthTest(unittest.TestCase):
         self.assertLess(abs(total - CENSUS_TOTAL) / CENSUS_TOTAL, 0.0005, f"{total:,} vs INS {CENSUS_TOTAL:,}")
         self.assertEqual(total, sum(s["population"] for s in self.states), "counties add up to the nation")
 
+    def test_euro_figures_use_the_ecb_rate(self):
+        """Eurostat converts lei to euros at the ECB's annual average: 4.9746 lei per euro in 2024 (ECB, ert_bil_eur_a).
+        The build checks GDP in lei ÷ GDP in euros against it; the rate is shown with every euro figure."""
+        n = self.nation
+        self.assertEqual(n["exchange_rate"]["year"], n["nation"]["gdp_year"])
+        if n["nation"]["gdp_year"] == 2024:
+            self.assertEqual(n["exchange_rate"]["lei_per_eur"], 4.9746)
+        gold = next(y for y in n["yields"] if y["key"] == "gold")
+        self.assertIn(f"{n['exchange_rate']['lei_per_eur']:.4f} lei", gold["description"])
+
+    def test_economy_matches_its_sources(self):
+        """Romania's GDP in 2024 was €353.4 billion (Eurostat, nama_10r_3gdp, sum of NUTS 3); 7,700.2 thousand people
+        were employed in 2025 (INS FOM103G); Bucharest has the highest GDP per resident and the highest net wage."""
+        nat = self.nation["nation"]
+        if nat["gdp_year"] == 2024:
+            self.assertLess(abs(nat["gdp"] / 353.4e9 - 1), 0.001, nat["gdp"])
+        self.assertEqual(nat["employed"], 7_700_200)
+        best = max(self.states, key=lambda s: s["gdp"] / s["population"])
+        self.assertEqual(best["abbr"], "B")
+        self.assertEqual(max(self.states, key=lambda s: s["net_wage"] or 0)["abbr"], "B")
+        self.assertEqual(sum(s["gdp"] for s in self.states), nat["gdp"])
+
     def test_every_county_has_land(self):
         counts = {a: 0 for a in self.abbr}
         for o in self.world["owner"]:
