@@ -28,6 +28,9 @@ folder. What v3 adds is a way for the data to say what it means, so the browser 
   * Where `population` is a census count rather than an estimate for the year that ends `growth_years` (Romania: the
     2021 census, with growth by domicile to 2026), every row carries `population_year`, and `nation.json` gives
     `population_year` and `population_period` (`"2021 Census"`). Panels, tooltips and the top bar name that year.
+  * `nation.json` `nation.area_jobs`, `area_employed` and `area_jobs_year`, when present, are the nation's jobs counted
+    the way its cities' `jobs` are (Romania: employees by section, while `jobs` is the whole employed population). The
+    Economy advisor's location quotients compare cities against them.
 * **Declared rules.** `districts.json` `rule.counts` is `"workers"` when its figures count residents who work rather
   than jobs, and `rule.military_encampments: false` turns off the Encampment district drawn from military jobs.
   `wonders.json` `rules[].measure` names what a ranking measures (`"attendance"`, `"doctoral"`) and `among` the set

@@ -352,6 +352,9 @@ function groupOf(k) {
 }
 
 function makeLevel(def) {
+  // A numeric column with no value in any row is one the edition does not publish (Romania: incomes, rents, home
+  // values): leave it out of tables, pickers and charts rather than show a column of dashes.
+  if (def.rows.length) def = { ...def, fields: def.fields.filter((f) => f.format === "text" || def.rows.some((r) => r.v[f.key] != null)) };
   const fieldByKey = new Map(def.fields.map((f) => [f.key, f]));
   const byKey = new Map(def.rows.map((r) => [r.key, r]));
   return {

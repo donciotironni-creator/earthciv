@@ -260,6 +260,20 @@ def county_wages():
     return {r["nuts"]: r["value"] for r in rows}
 
 
+MONTHS = {"ianuarie": "January", "februarie": "February", "martie": "March", "aprilie": "April", "mai": "May",
+          "iunie": "June", "iulie": "July", "august": "August", "septembrie": "September", "octombrie": "October",
+          "noiembrie": "November", "decembrie": "December"}
+
+
+def english_month(period):
+    """TEMPO's "Luna septembrie 2026" → "September 2026" (the interface is English)."""
+    words = period.split()
+    month = next((MONTHS[w.lower()] for w in words if w.lower() in MONTHS), None)
+    if not month:
+        raise ValueError(f"unknown TEMPO month period {period!r}")
+    return f"{month} {words[-1]}"
+
+
 def uat_unemployment():
     """{siruta: (unemployed, labour resources or None)} for the latest month, and that month's label."""
     period = tempo.latest_period("SOM101F")
@@ -284,7 +298,8 @@ class Economy:
         self.rate = eur_rate(self.gdp_year)
         self.yield_meta = [dict(y, description=y["description"].format(rate=rate_note(self.gdp_year, self.rate)).strip())
                        for y in YIELDS]
-        self.unemp, self.unemp_period = uat_unemployment()
+        self.unemp, period = uat_unemployment()
+        self.unemp_period = english_month(period)
         self.unemp_year = int(self.unemp_period.split()[-1])
         self.county_employees = defaultdict(float)
         self.county_staff = defaultdict(lambda: defaultdict(float))

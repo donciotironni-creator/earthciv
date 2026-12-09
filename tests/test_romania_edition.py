@@ -238,6 +238,23 @@ class RomaniaTruthTest(unittest.TestCase):
         self.assertTrue(21_000_000 < nat["total"] < 22_500_000, "domicile population, larger than the 19.05M residents")
         self.assertEqual(self.nation["population_year"], 2021)
 
+    def test_median_age_and_employee_base(self):
+        """Median age by domicile for every UAT: Bărbulești (Ialomița) is among the youngest, Bătrâna (Hunedoara) the
+        oldest, Bucharest's suburbs younger than the city. The towns' location quotients compare against Romania's
+        employees (FOM104I), not the employed population, which includes farmers working their own land."""
+        c = load("counties")
+        col = {k: c["columns"].index(k) for k in ("name", "state", "median_age")}
+        age = {(r[col["name"]], r[col["state"]]): r[col["median_age"]] for r in c["rows"]}
+        self.assertTrue(all(v is not None for v in age.values()))
+        self.assertLess(age[("Bărbulești", "IL")], 25)
+        self.assertGreater(age[("Bătrâna", "HD")], 55)
+        self.assertLess(age[("Chiajna", "IF")], age[("București", "B")])
+        self.assertIn("age", [x["id"] for x in load("lenses")["lenses"]])
+        nat = self.nation["nation"]
+        self.assertEqual(nat["area_employed"], sum(nat["area_jobs"].values()))
+        self.assertLess(nat["area_employed"], nat["employed"])
+        self.assertLess(nat["area_jobs"]["agriculture"], nat["jobs"]["agriculture"] / 3)
+
     def test_every_county_has_land(self):
         counts = {a: 0 for a in self.abbr}
         for o in self.world["owner"]:

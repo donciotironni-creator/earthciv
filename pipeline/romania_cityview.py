@@ -174,6 +174,12 @@ def median_age(bands):
     return None
 
 
+def uat_median_ages():
+    """{siruta: median age by domicile on 1 January AGE_YEAR} for every UAT (people and Explorer advisors' age)."""
+    bands, _ = read_ages()
+    return {siruta: median_age(b) for siruta, b in bands.items() if sum(b.values())}
+
+
 def age_row(bands, women):
     counts = {k: round(sum(bands.get(b, 0) for b in names)) for k, names in AGE_BANDS.items()}
     total = sum(counts.values())

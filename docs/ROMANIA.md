@@ -93,7 +93,22 @@ away; the 1977 one did most of its damage in Bucharest, 160 km from its epicentr
 * **Population year**: the population is the 2021 census, so every row carries `population_year: 2021` and the
   panels say "Population 2021" (`docs/DATA_CONTRACTS.md`, "Years on figures").
 
+## Advisors
+
+The advisors' texts are in `web/data/ro/text.json` (`advisor.*`, `fields.*`): every blurb promises only what the data
+has, and every dashboard ends with its sources and caveats. A chart whose figures Romania does not publish (household
+income, home values, rents, poverty, degrees, faith, born abroad) is left out, not drawn empty: the views drop any
+numeric column with no value in any row. Other differences:
+
+* **Economy**: towns' location quotients compare against Romania's employees by section (FOM104I, `nation.json`
+  `area_jobs`), the base towns are counted on, not the employed population, which includes about 1.5 million people
+  farming their own land (that base inflated the quotients: manufacturing's by 11 %).
+* **People**: median age by domicile for every UAT (POP107D, 1 January 2026; the Age lens), plotted against
+  population change, since no born-abroad figures by UAT can be read.
+* **Culture**: World Heritage only; the earthquake lenses stand in for the disaster records Romania does not publish.
+* **Military**: not built (no open list of bases or defence staff by county), and it says so.
+
 ## Not yet
 
-Advisors' texts, functional urban areas, a Romanian interface, and INS's own UAT
+Functional urban areas, a Romanian interface, and INS's own UAT
 census file.

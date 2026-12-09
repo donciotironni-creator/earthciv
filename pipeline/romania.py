@@ -601,12 +601,17 @@ def build(radius):
         "country": "Romania", "year": year, "vintage": "RPL2021 census; INS population by domicile",
         "population_vintage": f"RPL2021 resident population (1 Dec 2021); growth by domicile 1 Jan {GROWTH_START}–{year}",
         "population_year": CENSUS_YEAR, "population_period": f"{CENSUS_YEAR} Census",
-        "nation": {**figures(national, year), **econ.nation_fields(national["census"])},
+        "nation": {**figures(national, year), **econ.nation_fields(national["census"]),
+                   # The towns' jobs are employees (FOM104); their location quotients compare against Romania's
+                   # employees, not the employed population, which counts 1.5 million people farming their own land.
+                   "area_jobs": {k: round(national_employees.get(k, 0)) for k in economy.INDUSTRIES},
+                   "area_employed": round(sum(national_employees.values())), "area_jobs_year": economy.EMPLOYEES_YEAR},
         "yields": econ.yield_meta, **econ.nation_meta()})
     uat_cells = uat_hexes(grid, xy, shapes, county, props)
     city_of = {p["siruta"]: c["id"] for c in places for p in props if p["siruta"] == c["id"]}
-    build_lenses(props, series, year, county, pct, owners, econ, uat_state, state_codes, grid, xy)
-    write("counties", counties_table(props, series, year, county, uat_cells, city_of, pct))
+    ages = cityview.uat_median_ages()
+    build_lenses(props, series, year, county, pct, owners, econ, uat_state, state_codes, grid, xy, ages)
+    write("counties", counties_table(props, series, year, county, uat_cells, city_of, pct, ages))
 
     land = sum(1 for o in owners if o >= 0)
     empty = [s["abbr"] for i, s in enumerate(states) if i not in set(owners)]
@@ -704,7 +709,7 @@ def add_ranks(states, places):
 
 # -------------------------------------------------------------------------------------------------------------- lenses
 
-def build_lenses(props, series, year, county, pct, owners, econ, uat_state, state_codes, grid, xy):
+def build_lenses(props, series, year, county, pct, owners, econ, uat_state, state_codes, grid, xy, ages):
     def spread(per_uat):
         return [per_uat[i] if i >= 0 else None for i in county]
 
@@ -737,6 +742,14 @@ def build_lenses(props, series, year, county, pct, owners, econ, uat_state, stat
                         "100%: more people live there than are registered (students, workers, suburbs). The two counts "
                         "are a month apart." + DOMAIN_NOTE,
          "values": spread(resident_ratio)},
+        {"id": "age", "group": "people", "name": "Median age", "icon": "l-age", "emoji": "🎂",
+         "unit": "years", "format": "float", "scale": "linear", "higher_is": "neutral", "source": "ins_pop107d_age",
+         "ramp": ["#1d4b5e", "#3d8a8f", "#9cc9a0", "#f0e2a8", "#e0a066", "#b0563f"],
+         "description": f"Median age of the people with their domicile in the UAT that covers most of the hex on 1 "
+                        f"January {cityview.AGE_YEAR} (INS POP107D, five-year age groups; the median is interpolated "
+                        "inside its group). Domicile includes people registered there who live abroad, so it leans "
+                        "older than the residents." + DOMAIN_NOTE,
+         "values": spread([ages.get(p["siruta"]) for p in props])},
     ]
     unemp = [econ.unemp.get(p["siruta"], (None, None, None))[2] for p in props]
     employees = [round(1000 * econ.employees[p["siruta"]] / series[p["siruta"]]["census"])
@@ -799,7 +812,7 @@ def build_lenses(props, series, year, county, pct, owners, econ, uat_state, stat
                      "lenses": lenses})
 
 
-def counties_table(props, series, year, county, cells, city_of, pct):
+def counties_table(props, series, year, county, cells, city_of, pct, ages):
     hexes = defaultdict(list)
     for c, i in enumerate(county):
         if i >= 0:
@@ -826,6 +839,8 @@ def counties_table(props, series, year, county, cells, city_of, pct):
          f"Population by domicile, 1 January {GROWTH_START} to {year}."),
         ("residents_ratio", "Living here", "pct", "residents ÷ domicile", "neutral", "wikidata_uat",
          "Census residents (Dec 2021) ÷ domicile population (Jan 2022)."),
+        ("median_age", "Median age", "float", "years", "neutral", "ins_pop107d_age",
+         f"Median age of the population by domicile on 1 January {cityview.AGE_YEAR} (interpolated in five-year groups)."),
         ("forest", "Forest", "pct", "% of land", "neutral", "esri_cover", "Mean forest share of the UAT's hexes."),
         ("crop", "Farmland", "pct", "% of land", "neutral", "esri_cover", "Mean cropland share of the UAT's hexes."),
         ("developed", "Built-up", "pct", "% of land", "neutral", "esri_cover", "Mean built-up share of the UAT's hexes."),
@@ -840,7 +855,7 @@ def counties_table(props, series, year, county, cells, city_of, pct):
                      "yes" if s.get("estimated") else None, round(p["area_km2"], 2),
                      round(people / p["area_km2"], 1) if people else None, s.get(year),
                      round(s[year] / s[GROWTH_START] - 1, 4) if s.get(GROWTH_START) else None,
-                     round(people / s[2022], 4) if people and s.get(2022) else None,
+                     round(people / s[2022], 4) if people and s.get(2022) else None, ages.get(p["siruta"]),
                      land_share(i, "forest"), land_share(i, "crop"), land_share(i, "developed"),
                      city_of.get(p["siruta"]), cells.get(i)])
     return {"vintage": f"RPL2021; INS POP107D {year}",
