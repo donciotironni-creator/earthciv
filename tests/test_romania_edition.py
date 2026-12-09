@@ -283,6 +283,33 @@ class RomaniaTruthTest(unittest.TestCase):
         self.assertEqual((cluj["urban_area"]["uats"], cluj["urban_area"]["population"]), (50, 486_022))
         self.assertIn("urban_area", [x["id"] for x in load("lenses")["lenses"]])
 
+    def test_elections_2024(self):
+        """9 June 2024 (AEP final reports; the build checks the European totals against the official result). Facts
+        checked by hand: Emil Boc (PNL) in Cluj-Napoca, Dominic Fritz (USR alliance) in Timișoara, Nicușor Dan
+        (independent) as Bucharest's general mayor, Soós Zoltán (independent) in Târgu Mureș; UDMR leads the European
+        vote in Harghita; the two tied communes are blank."""
+        c = load("counties")
+        col = {k: c["columns"].index(k) for k in c["columns"]}
+        rows = {(r[col["name"]], r[col["state"]]): r for r in c["rows"]}
+        get = lambda name, st, k: rows[(name, st)][col[k]]
+        self.assertEqual((get("Cluj-Napoca", "CJ", "mayor"), get("Cluj-Napoca", "CJ", "mayor_party")),
+                         ("Boc Emil", "PARTIDUL NAȚIONAL LIBERAL"))
+        self.assertIn("USR", get("Timișoara", "TM", "mayor_party"))
+        self.assertEqual((get("București", "B", "mayor"), get("București", "B", "mayor_party")),
+                         ("Dan Nicuşor-Daniel", "Independent"))
+        self.assertEqual(get("Târgu Mureș", "MS", "mayor_party"), "Independent")
+        self.assertIsNone(get("Poșaga", "AB", "mayor"))
+        self.assertGreater(get("Miercurea Ciuc", "HR", "eu_udmr"), 0.5)
+        blank = [r[col["name"]] for r in c["rows"] if r[col["turnout_local"]] is None]
+        self.assertEqual(sorted(blank), ["Chețani", "Poșaga"])
+        for r in c["rows"]:
+            for k in ("turnout_local", "turnout_eu"):
+                if r[col[k]] is not None:
+                    self.assertTrue(0.1 < r[col[k]] < 1.8, (r[col["name"]], k, r[col[k]]))
+        lenses = {x["id"]: x for x in load("lenses")["lenses"]}
+        self.assertEqual(lenses["mayor_party"]["format"], "category")
+        self.assertEqual(len(lenses["mayor_party"]["categories"]), len(lenses["mayor_party"]["ramp"]))
+
     def test_every_county_has_land(self):
         counts = {a: 0 for a in self.abbr}
         for o in self.world["owner"]:

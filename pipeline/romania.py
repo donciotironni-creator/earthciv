@@ -34,6 +34,7 @@ from shapely.ops import unary_union
 
 from . import romania_cityview as cityview
 from . import romania_economy as economy
+from . import romania_elections as elections
 from . import romania_fua as fua
 from . import romania_hazards as hazards
 from . import romania_layers as layers
@@ -207,6 +208,7 @@ layers.register_inputs(source)
 hazards.register_inputs(source)
 cityview.register_sources(source)
 fua.register_inputs(source)
+elections.register_inputs(source)
 
 # Esri land-cover colours (from the service's legend) -> world.json cover ids; 12 marks water, 0 no data.
 # Trees map to 1 here and are split by elevation later.
@@ -621,8 +623,11 @@ def build(radius):
         "yields": econ.yield_meta, **econ.nation_meta()})
     city_of = {p["siruta"]: c["id"] for c in places for p in props if p["siruta"] == c["id"]}
     ages = cityview.uat_median_ages()
-    build_lenses(props, series, year, county, pct, owners, econ, uat_state, state_codes, grid, xy, ages, fua_list)
-    write("counties", counties_table(props, series, year, county, uat_cells, city_of, pct, ages, fua_of))
+    vote, ties, vote_notes = elections.build(SOURCE_DIR, props)
+    census_notes.extend(vote_notes)
+    build_lenses(props, series, year, county, pct, owners, econ, uat_state, state_codes, grid, xy, ages, fua_list,
+                 vote)
+    write("counties", counties_table(props, series, year, county, uat_cells, city_of, pct, ages, fua_of, vote))
 
     land = sum(1 for o in owners if o >= 0)
     empty = [s["abbr"] for i, s in enumerate(states) if i not in set(owners)]
@@ -720,7 +725,8 @@ def add_ranks(states, places):
 
 # -------------------------------------------------------------------------------------------------------------- lenses
 
-def build_lenses(props, series, year, county, pct, owners, econ, uat_state, state_codes, grid, xy, ages, fua_list):
+def build_lenses(props, series, year, county, pct, owners, econ, uat_state, state_codes, grid, xy, ages, fua_list,
+                 vote):
     def spread(per_uat):
         return [per_uat[i] if i >= 0 else None for i in county]
 
@@ -813,8 +819,10 @@ def build_lenses(props, series, year, county, pct, owners, econ, uat_state, stat
          "values": [gdp_pc[i] if i >= 0 else None for i in county]},
     ]
     lenses += hazards.lenses(SOURCE_DIR, grid, xy, owners)
+    lenses += election_lenses(vote, spread)
     for lens in lenses:
-        lens["domain"] = percentile_domain(lens["values"], lens["scale"] == "log")
+        if lens["format"] != "category":
+            lens["domain"] = percentile_domain(lens["values"], lens["scale"] == "log")
     for key, id, name, emoji, ramp, words in (
             ("forest", "forest", "Forest", "🌲", ["#f3efd9", "#b9d39a", "#6aa35c", "#2f6b3a", "#173d24"], "trees"),
             ("crop", "farmland", "Farmland", "🌾", ["#f3efd9", "#e9d98c", "#cfae4a", "#9c7a26", "#5e4714"], "crops"),
@@ -830,11 +838,51 @@ def build_lenses(props, series, year, county, pct, owners, econ, uat_state, stat
                        "values": [round(v / 100, 2) if o >= 0 else None for v, o in zip(pct[key], owners)]})
     write("lenses", {"vintage": f"RPL2021; INS POP107D {GROWTH_START}–{year}; Sentinel-2 land cover; USGS earthquakes",
                      "groups": [{"id": "people", "name": "People"}, {"id": "prosperity", "name": "Prosperity"},
-                                {"id": "hazards", "name": "Hazards"}, {"id": "land", "name": "Land"}],
+                                {"id": "vote", "name": "Elections"}, {"id": "hazards", "name": "Hazards"},
+                                {"id": "land", "name": "Land"}],
                      "lenses": lenses})
 
 
-def counties_table(props, series, year, county, cells, city_of, pct, ages, fua_of):
+def election_lenses(vote, spread):
+    """The Elections group: mayors' parties (categorical), turnout and the European lists' shares."""
+    cats = elections.MAYOR_PARTIES
+    note = (f" Results of {elections.DATE} (AEP final reports, via Code for Romania's copy), in the UAT that covers "
+            "most of the hex." + DOMAIN_NOTE)
+    lists = (" The lists hold everyone with their domicile in the UAT, including people living abroad, so turnout is "
+             "low where many have left (compare the Living here lens).")
+    out = [{"id": "mayor_party", "group": "vote", "name": "Mayors", "icon": "l-vote", "emoji": "🏛️",
+            "unit": "party", "format": "category", "scale": "linear", "domain": [0, len(cats) - 1],
+            "higher_is": "neutral", "source": "aep_2024",
+            "categories": [{"id": cid, "name": name, "color": color} for cid, name, color, _ in cats],
+            "ramp": [c[2] for c in cats],
+            "description": f"The party of the mayor elected on {elections.DATE} (Bucharest: the general mayor), as on "
+                           "the ballot; mayors who changed party since, and later by-elections, are not shown. Two "
+                           "communes where the leaders tied (Poșaga, Chețani) are blank: a repeat vote decided. "
+                           "PSD–PNL alliance: the two parties ran jointly there.",
+            "values": spread(vote["mayor_category"])},
+           {"id": "turnout_local", "group": "vote", "name": "Turnout (local)", "icon": "l-vote", "emoji": "🗳️",
+            "unit": "% of voters on the lists", "format": "pct", "scale": "linear", "higher_is": "neutral",
+            "source": "aep_2024", "ramp": ["#2b1d3a", "#4b3a78", "#4f78a8", "#6fb3a8", "#d7e3a0"],
+            "description": "Voters in the mayoral election ÷ voters on the precincts' lists." + lists + note,
+            "values": spread(vote["turnout_local"])},
+           {"id": "turnout_eu", "group": "vote", "name": "Turnout (EU)", "icon": "l-vote", "emoji": "🗳️",
+            "unit": "% of voters on the lists", "format": "pct", "scale": "linear", "higher_is": "neutral",
+            "source": "aep_2024", "ramp": ["#2b1d3a", "#4b3a78", "#4f78a8", "#6fb3a8", "#d7e3a0"],
+            "description": "Voters in the European Parliament election ÷ voters on the precincts' lists. Anyone could "
+                           "vote away from home on a supplementary list and is counted where they voted, so university "
+                           "towns and resorts run high." + lists + note,
+            "values": spread(vote["turnout_eu"])}]
+    for lid, _, name, ramp in elections.EUP_LISTS:
+        joint = " PSD and PNL ran on one list." if lid == "eu_psd_pnl" else ""
+        out.append({"id": lid, "group": "vote", "name": f"{name} (EU)", "icon": "l-vote", "emoji": "🗳️",
+                    "unit": "% of valid votes", "format": "pct", "scale": "linear", "higher_is": "neutral",
+                    "source": "aep_2024", "ramp": ramp,
+                    "description": f"{name}'s share of the valid votes in the European Parliament election.{joint}"
+                                   + note, "values": spread(vote[lid])})
+    return out
+
+
+def counties_table(props, series, year, county, cells, city_of, pct, ages, fua_of, vote):
     hexes = defaultdict(list)
     for c, i in enumerate(county):
         if i >= 0:
@@ -868,6 +916,19 @@ def counties_table(props, series, year, county, cells, city_of, pct, ages, fua_o
         ("developed", "Built-up", "pct", "% of land", "neutral", "esri_cover", "Mean built-up share of the UAT's hexes."),
         ("urban_area", "Urban area", "text", None, "neutral", "gisco_urau",
          f"The functional urban area the UAT belongs to ({fua.VINTAGE}): a city and the UATs that commute to it."),
+        ("mayor", "Mayor", "text", None, "neutral", "aep_2024",
+         f"Winner of the mayoral election of {elections.DATE} (Bucharest: the general mayor). Blank where two "
+         "candidates tied and a repeat vote decided."),
+        ("mayor_party", "Mayor's party", "text", None, "neutral", "aep_2024",
+         "The party or alliance the winner ran for, as on the ballot."),
+        ("turnout_local", "Turnout (local)", "pct", "% of voters on the lists", "neutral", "aep_2024",
+         f"Voters ÷ voters on the lists, mayoral election of {elections.DATE}."),
+        ("turnout_eu", "Turnout (EU)", "pct", "% of voters on the lists", "neutral", "aep_2024",
+         f"Voters ÷ voters on the lists, European Parliament election of {elections.DATE}; people voting away from "
+         "home on supplementary lists count where they voted."),
+        *[(lid, f"{name} (EU)", "pct", "% of valid votes", "neutral", "aep_2024",
+           f"Share of the valid votes in the European Parliament election of {elections.DATE}.")
+          for lid, _, name, _ in elections.EUP_LISTS],
         ("cbsa", "Town", "text", None, "neutral", "wikidata_uat", "cities.json id of the town, if the UAT is one."),
         ("cell", "Hex", "int", None, "neutral", "gisco_lau", "A land hex of the UAT, nearest its seat."),
     ]
@@ -881,7 +942,9 @@ def counties_table(props, series, year, county, cells, city_of, pct, ages, fua_o
                      round(s[year] / s[GROWTH_START] - 1, 4) if s.get(GROWTH_START) else None,
                      round(people / s[2022], 4) if people and s.get(2022) else None, ages.get(p["siruta"]),
                      land_share(i, "forest"), land_share(i, "crop"), land_share(i, "developed"),
-                     fua_of.get(p["siruta"]), city_of.get(p["siruta"]), cells.get(i)])
+                     fua_of.get(p["siruta"]), vote["mayor"][i], vote["mayor_party"][i], vote["turnout_local"][i],
+                     vote["turnout_eu"][i], *[vote[lid][i] for lid, *_ in elections.EUP_LISTS],
+                     city_of.get(p["siruta"]), cells.get(i)])
     return {"vintage": f"RPL2021; INS POP107D {year}",
             "fields": [{"key": k, "label": label, "format": fmt, "unit": unit, "higher_is": hi, "source": src,
                         "description": desc} for k, label, fmt, unit, hi, src, desc in fields],

@@ -109,6 +109,27 @@ people (61 %) in 1,400 UATs.
 * Some towns near a big city are outside its area in Eurostat's delineation (Turda by Cluj-Napoca, Mioveni by Pitești);
   the map follows the delineation.
 
+## Elections (`pipeline/romania_elections.py`)
+
+The local and European Parliament elections of 9 June 2024, from AEP's final reports (procese-verbale). AEP's site
+(prezenta.roaep.ro) refuses automated clients, so they are read from Code for Romania's public copy of its files
+(github.com/code4romania/romanian-elections-data, pinned to one commit). Rows carry the UAT's SIRUTA code; Bucharest's
+six sectors are summed into Bucharest.
+
+* **Checked against the official result**: the European totals (abroad included) must equal BEC's vote for vote
+  (PSD–PNL 4,341,686; AUR 1,334,905; United Right 778,901; UDMR 579,180; S.O.S. 450,040; 18,025,329 voters on the
+  lists; 488,551 invalid), or the build stops.
+* **Mayors** (lens and UAT table): the winner and the party on the ballot; Bucharest's is the general mayor. Two
+  communes where the leaders tied (Poșaga, Chețani) are blank: a repeat vote decided, and it is not in the files.
+  Later party switches and by-elections (Bucharest, December 2025) are not shown.
+* **Turnout** is AEP's: voters ÷ voters on the precincts' lists. The lists hold everyone with their domicile in the
+  UAT, including people living abroad, so turnout is low where many have left (Vaslui: 17 % locally, with 131,818 on
+  the lists and 63,035 residents). In the European election anyone could vote away from home on a supplementary
+  list, so some small villages and resorts pass 100 %.
+* **European lists**: each list's share of the valid votes. PSD and PNL ran on one list, so they have one share.
+* The parliamentary election of December 2024 (parties separately) and the 2025 presidential election are not in the
+  copy; they need AEP's own files.
+
 ## Advisors
 
 The advisors' texts are in `web/data/ro/text.json` (`advisor.*`, `fields.*`): every blurb promises only what the data

@@ -972,7 +972,51 @@
   "Boundaries of Romania's 32 functional urban areas (FUA: a city and the UATs from which at least 15 % of the employed commute to it, per the EU-OECD definition) and of their cities, built by Eurostat from LAUs with the 2021 census and commuting data. A UAT is a member when at least half of its LAU polygon lies inside the FUA.": "Granițele celor 32 de zone urbane funcționale ale României (FUA: un oraș și UAT-urile din care cel puțin 15% dintre persoanele ocupate fac naveta spre el, după definiția UE-OCDE) și ale orașelor lor, trasate de Eurostat din LAU-uri pe baza recensământului din 2021 și a datelor despre navetă. Un UAT face parte dintr-o zonă când cel puțin jumătate din poligonul său LAU se află în interiorul ei.",
   "Functional urban areas (city and commuting zone)": "Zone urbane funcționale (orașul și zona de navetă)",
   "Urban area of every UAT": "Zona urbană a fiecărui UAT",
-  "Work & output": "Muncă și producție"
+  "Work & output": "Muncă și producție",
+  "% of valid votes": "% din voturile valabile",
+  "% of voters on the lists": "% din alegătorii de pe liste",
+  "9 June 2024": "9 iunie 2024",
+  "AEP final reports: local and European Parliament elections of 9 June 2024": "Procesele-verbale finale AEP: alegerile locale și europarlamentare din 9 iunie 2024",
+  "AEP public data; Code for Romania's copy under MPL-2.0": "Date publice AEP; copia Code for Romania sub licența MPL-2.0",
+  "AUR": "AUR",
+  "AUR (EU)": "AUR (europarlamentare)",
+  "Autoritatea Electorală Permanentă (AEP), via Code for Romania": "Autoritatea Electorală Permanentă (AEP), prin Code for Romania",
+  "Elections": "Alegeri",
+  "European Parliament vote by list": "Votul la europarlamentare pe liste",
+  "Independent": "Independent",
+  "Mayor": "Primar",
+  "Mayor's party": "Partidul primarului",
+  "Mayors": "Primari",
+  "Mayors' parties": "Partidele primarilor",
+  "Other parties": "Alte partide",
+  "PNL": "PNL",
+  "PSD": "PSD",
+  "PSD–PNL (EU)": "PSD–PNL (europarlamentare)",
+  "PSD–PNL alliance": "Alianța PSD–PNL",
+  "S.O.S. România (EU)": "S.O.S. România (europarlamentare)",
+  "Share of the valid votes in the European Parliament election of 9 June 2024.": "Ponderea în voturile valabil exprimate la alegerile europarlamentare din 9 iunie 2024.",
+  "The final reports (procese-verbale) of the 2024 local elections, one row per UAT (mayors; Bucharest's general mayor by precinct), and of the European Parliament election, one row per precinct with the UAT's SIRUTA code. Read from Code for Romania's public copy of prezenta.roaep.ro, which refuses automated clients (commit c0b5885); the national totals match the official result vote for vote.": "Procesele-verbale finale ale alegerilor locale din 2024, câte un rând pe UAT (primari; primarul general al Capitalei pe secții), și ale alegerilor europarlamentare, câte un rând pe secție de votare, cu codul SIRUTA al UAT-ului. Citite din copia publică Code for Romania a site-ului prezenta.roaep.ro, care refuză clienții automați (commit c0b5885); totalurile naționale coincid vot cu vot cu rezultatul oficial.",
+  "The party of the mayor elected on 9 June 2024 (Bucharest: the general mayor), as on the ballot; mayors who changed party since, and later by-elections, are not shown. Two communes where the leaders tied (Poșaga, Chețani) are blank: a repeat vote decided. PSD–PNL alliance: the two parties ran jointly there.": "Partidul primarului ales pe 9 iunie 2024 (la București, primarul general), așa cum apărea pe buletin; schimbările de partid de după alegeri și alegerile parțiale ulterioare nu apar. Două comune unde primii doi candidați au avut voturi egale (Poșaga, Chețani) sunt goale: a decis un vot repetat. Alianța PSD–PNL: cele două partide au candidat împreună acolo.",
+  "The party or alliance the winner ran for, as on the ballot.": "Partidul sau alianța pentru care a candidat câștigătorul, ca pe buletin.",
+  "Turnout": "Participare",
+  "Turnout (EU)": "Participare (europarlamentare)",
+  "Turnout (local)": "Participare (locale)",
+  "UDMR": "UDMR",
+  "UDMR (EU)": "UDMR (europarlamentare)",
+  "USR and its alliances": "USR și alianțele sale",
+  "United Right (USR–PMP–FD) (EU)": "Alianța Dreapta Unită (europarlamentare)",
+  "Voters ÷ voters on the lists, European Parliament election of 9 June 2024; people voting away from home on supplementary lists count where they voted.": "Votanți ÷ alegători pe liste, la europarlamentarele din 9 iunie 2024; cei care au votat pe liste suplimentare sunt numărați unde au votat.",
+  "Voters ÷ voters on the lists, mayoral election of 9 June 2024.": "Votanți ÷ alegători pe liste, la alegerea primarului din 9 iunie 2024.",
+  "Winner of the mayoral election of 9 June 2024 (Bucharest: the general mayor). Blank where two candidates tied and a repeat vote decided.": "Câștigătorul alegerii pentru primar din 9 iunie 2024 (la București, primarul general). Gol unde doi candidați au avut voturi egale și a decis un vot repetat.",
+  "party": "partid",
+  "AUR's share of the valid votes in the European Parliament election. Results of 9 June 2024 (AEP final reports, via Code for Romania's copy), in the UAT that covers most of the hex. Colours span the 2nd–98th percentile of hexes; values beyond are drawn at the end colours.": "Ponderea AUR în voturile valabil exprimate la alegerile europarlamentare. Rezultatele din 9 iunie 2024 (procesele-verbale finale AEP, din copia Code for Romania), în UAT-ul care acoperă cea mai mare parte a hexagonului. Culorile acoperă percentilele 2–98 ale hexagoanelor; valorile din afara lor sunt desenate cu culorile de la capete.",
+  "PSD–PNL's share of the valid votes in the European Parliament election. PSD and PNL ran on one list. Results of 9 June 2024 (AEP final reports, via Code for Romania's copy), in the UAT that covers most of the hex. Colours span the 2nd–98th percentile of hexes; values beyond are drawn at the end colours.": "Ponderea listei PSD–PNL în voturile valabil exprimate la alegerile europarlamentare. PSD și PNL au candidat pe o listă comună. Rezultatele din 9 iunie 2024 (procesele-verbale finale AEP, din copia Code for Romania), în UAT-ul care acoperă cea mai mare parte a hexagonului. Culorile acoperă percentilele 2–98 ale hexagoanelor; valorile din afara lor sunt desenate cu culorile de la capete.",
+  "S.O.S. România's share of the valid votes in the European Parliament election. Results of 9 June 2024 (AEP final reports, via Code for Romania's copy), in the UAT that covers most of the hex. Colours span the 2nd–98th percentile of hexes; values beyond are drawn at the end colours.": "Ponderea S.O.S. România în voturile valabil exprimate la alegerile europarlamentare. Rezultatele din 9 iunie 2024 (procesele-verbale finale AEP, din copia Code for Romania), în UAT-ul care acoperă cea mai mare parte a hexagonului. Culorile acoperă percentilele 2–98 ale hexagoanelor; valorile din afara lor sunt desenate cu culorile de la capete.",
+  "UDMR's share of the valid votes in the European Parliament election. Results of 9 June 2024 (AEP final reports, via Code for Romania's copy), in the UAT that covers most of the hex. Colours span the 2nd–98th percentile of hexes; values beyond are drawn at the end colours.": "Ponderea UDMR în voturile valabil exprimate la alegerile europarlamentare. Rezultatele din 9 iunie 2024 (procesele-verbale finale AEP, din copia Code for Romania), în UAT-ul care acoperă cea mai mare parte a hexagonului. Culorile acoperă percentilele 2–98 ale hexagoanelor; valorile din afara lor sunt desenate cu culorile de la capete.",
+  "United Right (USR–PMP–FD)'s share of the valid votes in the European Parliament election. Results of 9 June 2024 (AEP final reports, via Code for Romania's copy), in the UAT that covers most of the hex. Colours span the 2nd–98th percentile of hexes; values beyond are drawn at the end colours.": "Ponderea Alianței Dreapta Unită (USR–PMP–FD) în voturile valabil exprimate la alegerile europarlamentare. Rezultatele din 9 iunie 2024 (procesele-verbale finale AEP, din copia Code for Romania), în UAT-ul care acoperă cea mai mare parte a hexagonului. Culorile acoperă percentilele 2–98 ale hexagoanelor; valorile din afara lor sunt desenate cu culorile de la capete.",
+  "Voters in the European Parliament election ÷ voters on the precincts' lists. Anyone could vote away from home on a supplementary list and is counted where they voted, so university towns and resorts run high. The lists hold everyone with their domicile in the UAT, including people living abroad, so turnout is low where many have left (compare the Living here lens). Results of 9 June 2024 (AEP final reports, via Code for Romania's copy), in the UAT that covers most of the hex. Colours span the 2nd–98th percentile of hexes; values beyond are drawn at the end colours.": "Votanții la europarlamentare ÷ alegătorii de pe listele secțiilor. Oricine putea vota în altă localitate, pe liste suplimentare, și e numărat unde a votat, așa că orașele universitare și stațiunile ies mari. Listele cuprind toți cei cu domiciliul în UAT, inclusiv cei care locuiesc în străinătate, așa că participarea e mică acolo de unde au plecat mulți (comparați cu lentila „Locuiesc aici”). Rezultatele din 9 iunie 2024 (procesele-verbale finale AEP, din copia Code for Romania), în UAT-ul care acoperă cea mai mare parte a hexagonului. Culorile acoperă percentilele 2–98 ale hexagoanelor; valorile din afara lor sunt desenate cu culorile de la capete.",
+  "Voters in the mayoral election ÷ voters on the precincts' lists. The lists hold everyone with their domicile in the UAT, including people living abroad, so turnout is low where many have left (compare the Living here lens). Results of 9 June 2024 (AEP final reports, via Code for Romania's copy), in the UAT that covers most of the hex. Colours span the 2nd–98th percentile of hexes; values beyond are drawn at the end colours.": "Votanții la alegerea primarului ÷ alegătorii de pe listele secțiilor. Listele cuprind toți cei cu domiciliul în UAT, inclusiv cei care locuiesc în străinătate, așa că participarea e mică acolo de unde au plecat mulți (comparați cu lentila „Locuiesc aici”). Rezultatele din 9 iunie 2024 (procesele-verbale finale AEP, din copia Code for Romania), în UAT-ul care acoperă cea mai mare parte a hexagonului. Culorile acoperă percentilele 2–98 ale hexagoanelor; valorile din afara lor sunt desenate cu culorile de la capete.",
+  "Click a category to show only it": "Clic pe o categorie ca s-o vezi doar pe ea"
  },
  "patterns": [
   [
@@ -1604,7 +1648,7 @@
    "×$1 România ·"
   ],
   [
-   "^(.+)'s share$",
+   "^((?:(?! · ).)+)'s share$",
    "ponderea din {1}"
   ],
   [
@@ -1660,95 +1704,111 @@
    "$1 salariați în $2"
   ],
   [
+   "^((?:(?! · ).)+) \\((\\d[\\d,]*) hexes\\)$",
+   "{1} ($2 hexagoane)"
+  ],
+  [
+   "^((?:(?! · ).)+) categories: click one to show only it$",
+   "Categoriile {1}: clic pe una ca s-o vezi doar pe ea"
+  ],
+  [
+   "^Showing only ((?:(?! · ).)+)$",
+   "Doar {1}"
+  ],
+  [
+   "^((?:(?! · ).)+):$",
+   "{1}:"
+  ],
+  [
    "^Open (.+)$",
    "Deschide $1"
   ],
   [
-   "^(.+) selected\\.$",
+   "^((?:(?! · ).)+) selected\\.$",
    "$1 selectat."
   ],
   [
-   "^(.+) selected\\. (.+)$",
+   "^((?:(?! · ).)+) selected\\. (.+)$",
    "$1 selectat. $2"
   ],
   [
-   "^(.+) metro on the map$",
+   "^((?:(?! · ).)+) metro on the map$",
    "$1 pe hartă"
   ],
   [
-   "^(.+) and its peers$",
+   "^((?:(?! · ).)+) and its peers$",
    "$1 și orașele asemănătoare"
   ],
   [
-   "^(.+): use the arrow keys to move between rows and Enter to open one$",
+   "^((?:(?! · ).)+): use the arrow keys to move between rows and Enter to open one$",
    "{1}: folosește săgețile pentru a te muta între rânduri și Enter pentru a deschide unul"
   ],
   [
-   "^(.+) lens$",
+   "^((?:(?! · ).)+) lens$",
    "Lentila {1}"
   ],
   [
-   "^(.+) \\((\\d{4}) Census\\): (.+)\\. Open the report$",
+   "^((?:(?! · ).)+) \\((\\d{4}) Census\\): (.+)\\. Open the report$",
    "{1} (recensământul din $2): $3. Deschide raportul"
   ],
   [
-   "^(.+) \\((\\d{4})\\): (.+)\\. Open the report$",
+   "^((?:(?! · ).)+) \\((\\d{4})\\): (.+)\\. Open the report$",
    "{1} ($2): $3. Deschide raportul"
   ],
   [
-   "^(.+) \\((\\d{4})\\): (.+)\\. Click for the report\\.$",
+   "^((?:(?! · ).)+) \\((\\d{4})\\): (.+)\\. Click for the report\\.$",
    "{1} ($2): {3} Clic pentru raport."
   ],
   [
-   "^(.+) \\((\\d{4}) Census\\): (.+)\\. Click for the report\\.$",
+   "^((?:(?! · ).)+) \\((\\d{4}) Census\\): (.+)\\. Click for the report\\.$",
    "{1} (recensământul din $2): {3} Clic pentru raport."
   ],
   [
-   "^(.+): ([−+\\-]?(?:[€$]\\s?)?\\d[\\d,.]*(?:\\s?[KMBT])?%?) \\(Romania ([−+\\-]?(?:[€$]\\s?)?\\d[\\d,.]*(?:\\s?[KMBT])?%?)\\)$",
+   "^((?:(?! · ).)+): ([−+\\-]?(?:[€$]\\s?)?\\d[\\d,.]*(?:\\s?[KMBT])?%?) \\(Romania ([−+\\-]?(?:[€$]\\s?)?\\d[\\d,.]*(?:\\s?[KMBT])?%?)\\)$",
    "{1}: $2 (România $3)"
   ],
   [
-   "^(.+): ([−+\\-]?(?:[€$]\\s?)?\\d[\\d,.]*(?:\\s?[KMBT])?%?) \\(([−+\\-]?(?:[€$]\\s?)?\\d[\\d,.]*(?:\\s?[KMBT])?%?)\\)$",
+   "^((?:(?! · ).)+): ([−+\\-]?(?:[€$]\\s?)?\\d[\\d,.]*(?:\\s?[KMBT])?%?) \\(([−+\\-]?(?:[€$]\\s?)?\\d[\\d,.]*(?:\\s?[KMBT])?%?)\\)$",
    "{1}: $2 ($3)"
   ],
   [
-   "^(.+) ([−+\\-]?(?:[€$]\\s?)?\\d[\\d,.]*(?:\\s?[KMBT])?%?)$",
+   "^((?:(?! · ).)+) ([−+\\-]?(?:[€$]\\s?)?\\d[\\d,.]*(?:\\s?[KMBT])?%?)$",
    "{1} $2"
   ],
   [
-   "^(.+): ≈ ([−+\\-]?(?:[€$]\\s?)?\\d[\\d,.]*(?:\\s?[KMBT])?%?) employees work here \\(([−+\\-]?(?:[€$]\\s?)?\\d[\\d,.]*(?:\\s?[KMBT])?%?); Romania ([−+\\-]?(?:[€$]\\s?)?\\d[\\d,.]*(?:\\s?[KMBT])?%?)\\)$",
+   "^((?:(?! · ).)+): ≈ ([−+\\-]?(?:[€$]\\s?)?\\d[\\d,.]*(?:\\s?[KMBT])?%?) employees work here \\(([−+\\-]?(?:[€$]\\s?)?\\d[\\d,.]*(?:\\s?[KMBT])?%?); Romania ([−+\\-]?(?:[€$]\\s?)?\\d[\\d,.]*(?:\\s?[KMBT])?%?)\\)$",
    "{1}: ≈ $2 angajați lucrează aici ($3; România $4)"
   ],
   [
-   "^(.+): ([−+\\-]?(?:[€$]\\s?)?\\d[\\d,.]*(?:\\s?[KMBT])?%?)× Romania's share of employees$",
+   "^((?:(?! · ).)+): ([−+\\-]?(?:[€$]\\s?)?\\d[\\d,.]*(?:\\s?[KMBT])?%?)× Romania's share of employees$",
    "{1}: $2× ponderea angajaților din România"
   ],
   [
-   "^(.+): ([−+\\-]?(?:[€$]\\s?)?\\d[\\d,.]*(?:\\s?[KMBT])?%?)× Romania's share of employees \\((.+)\\)$",
+   "^((?:(?! · ).)+): ([−+\\-]?(?:[€$]\\s?)?\\d[\\d,.]*(?:\\s?[KMBT])?%?)× Romania's share of employees \\((.+)\\)$",
    "{1}: $2× ponderea angajaților din România ({3})"
   ],
   [
-   "^(.+) \\(oraș\\), (.+)$",
+   "^((?:(?! · ).)+) \\(oraș\\), (.+)$",
    "$1 (oraș), $2"
   ],
   [
-   "^(.+) \\(municipiu\\), (.+)$",
+   "^((?:(?! · ).)+) \\(municipiu\\), (.+)$",
    "$1 (municipiu), $2"
   ],
   [
-   "^(.+) · since (\\d{4})$",
+   "^((?:(?! · ).)+) · since (\\d{4})$",
    "{1} · din $2"
   ],
   [
-   "^(.+) International\\s+Airport$",
+   "^((?:(?! · ).)+) International\\s+Airport$",
    "Aeroportul Internațional {1}"
   ],
   [
-   "^(.+) \\(v(.+)\\)$",
+   "^((?:(?! · ).)+) \\(v(.+)\\)$",
    "{1} (v$2)"
   ],
   [
-   "^(.+): share of people by age \\((.+)\\)\\. (.+)$",
+   "^((?:(?! · ).)+): share of people by age \\((.+)\\)\\. (.+)$",
    "{1}: ponderea în oameni după vârstă ({2}). {3}"
   ]
  ],
