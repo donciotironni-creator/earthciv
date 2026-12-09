@@ -39,6 +39,7 @@ from . import romania_fua as fua
 from . import romania_hazards as hazards
 from . import romania_layers as layers
 from . import romania_resources as resources
+from . import romania_social as social_figures
 from . import romania_tempo as tempo
 from .build.lenses import DOMAIN_NOTE, percentile_domain
 from .build.world import (
@@ -209,6 +210,7 @@ hazards.register_inputs(source)
 cityview.register_sources(source)
 fua.register_inputs(source)
 elections.register_inputs(source)
+social_figures.register_inputs(source)
 
 # Esri land-cover colours (from the service's legend) -> world.json cover ids; 12 marks water, 0 no data.
 # Trees map to 1 here and are split by elevation later.
@@ -625,9 +627,13 @@ def build(radius):
     ages = cityview.uat_median_ages()
     vote, ties, vote_notes = elections.build(SOURCE_DIR, props)
     census_notes.extend(vote_notes)
+    social = social_figures.Social()
+    census_notes.extend(social.notes())
+    life = social.per_uat(sirutas, {s: series[s]["census"] for s in sirutas})
     build_lenses(props, series, year, county, pct, owners, econ, uat_state, state_codes, grid, xy, ages, fua_list,
-                 vote)
-    write("counties", counties_table(props, series, year, county, uat_cells, city_of, pct, ages, fua_of, vote))
+                 vote, social, life)
+    write("counties", counties_table(props, series, year, county, uat_cells, city_of, pct, ages, fua_of, vote,
+                                     social, life))
 
     land = sum(1 for o in owners if o >= 0)
     empty = [s["abbr"] for i, s in enumerate(states) if i not in set(owners)]
@@ -726,7 +732,7 @@ def add_ranks(states, places):
 # -------------------------------------------------------------------------------------------------------------- lenses
 
 def build_lenses(props, series, year, county, pct, owners, econ, uat_state, state_codes, grid, xy, ages, fua_list,
-                 vote):
+                 vote, social, life):
     def spread(per_uat):
         return [per_uat[i] if i >= 0 else None for i in county]
 
@@ -779,6 +785,7 @@ def build_lenses(props, series, year, county, pct, owners, econ, uat_state, stat
                         "employed commute to it. Blank outside the 32 areas." + DOMAIN_NOTE,
          "values": spread(area_pop)},
     ]
+    lenses += [lens for lens in life_lenses(social, life, spread) if lens["group"] == "people"]
     unemp = [econ.unemp.get(p["siruta"], (None, None, None))[2] for p in props]
     employees = [round(1000 * econ.employees[p["siruta"]] / series[p["siruta"]]["census"])
                  if econ.employees.get(p["siruta"]) is not None and series[p["siruta"]]["census"] else None
@@ -818,6 +825,7 @@ def build_lenses(props, series, year, county, pct, owners, econ, uat_state, stat
                         + DOMAIN_NOTE,
          "values": [gdp_pc[i] if i >= 0 else None for i in county]},
     ]
+    lenses += [lens for lens in life_lenses(social, life, spread) if lens["group"] == "life"]
     lenses += hazards.lenses(SOURCE_DIR, grid, xy, owners)
     lenses += election_lenses(vote, spread)
     for lens in lenses:
@@ -838,9 +846,64 @@ def build_lenses(props, series, year, county, pct, owners, econ, uat_state, stat
                        "values": [round(v / 100, 2) if o >= 0 else None for v, o in zip(pct[key], owners)]})
     write("lenses", {"vintage": f"RPL2021; INS POP107D {GROWTH_START}–{year}; Sentinel-2 land cover; USGS earthquakes",
                      "groups": [{"id": "people", "name": "People"}, {"id": "prosperity", "name": "Prosperity"},
-                                {"id": "vote", "name": "Elections"}, {"id": "hazards", "name": "Hazards"},
+                                {"id": "life", "name": "Daily life"}, {"id": "vote", "name": "Elections"}, {"id": "hazards", "name": "Hazards"},
                                 {"id": "land", "name": "Land"}],
                      "lenses": lenses})
+
+
+def life_lenses(social, life, spread):
+    """Births, natural change and migration (group people); tourism, homes, water and doctors (group life)."""
+    per_res = " Per resident at the 2021 census (RPL2021), in the UAT that covers most of the hex."
+    blank = " Blank where INS lists no figure for the UAT."
+    flows = lambda years: f"the mean of {years[0]}–{years[-1]}"  # noqa: E731
+    return [
+        {"id": "birth_rate", "group": "people", "name": "Births", "icon": "l-age", "emoji": "👶",
+         "unit": "births a year per 1,000 residents", "format": "float", "scale": "linear", "higher_is": "neutral",
+         "source": "ins_pop201d", "ramp": ["#2a2140", "#53407a", "#8a6aa8", "#c99ac0", "#f3d3d6", "#fff4ea"],
+         "description": f"Live births by the mother's domicile ({flows(social.birth_years)}, INS POP201D)."
+                        + per_res + blank + DOMAIN_NOTE, "values": spread(life["birth_rate"])},
+        {"id": "natural_change", "group": "people", "name": "Natural change", "icon": "l-growth", "emoji": "🍼",
+         "unit": "births − deaths a year per 1,000 residents", "format": "float", "scale": "linear",
+         "higher_is": "good", "source": "ins_pop206d", "ramp": ["#8e2a2a", "#c8643f", "#ebc189", "#d7e6c4", "#6fae8a",
+                                                                "#2b6f5a"],
+         "description": f"Live births minus deaths, both by domicile ({flows(social.birth_years)}, INS POP201D and "
+                        "POP206D). Below zero almost everywhere: Romania has more deaths than births." + per_res + blank
+                        + DOMAIN_NOTE, "values": spread(life["natural_change"])},
+        {"id": "net_migration", "group": "people", "name": "Migration abroad", "icon": "l-foreign-born",
+         "emoji": "✈️", "unit": "immigrants − emigrants a year per 1,000 residents", "format": "float",
+         "scale": "linear", "higher_is": "neutral", "source": "ins_pop309e",
+         "ramp": ["#7a1f3d", "#b75a6e", "#e8c2c0", "#d3e0ea", "#6f9cc4", "#24548a"],
+         "description": f"Definitive immigrants minus definitive emigrants ({flows(social.migration_years)}, INS POP310E "
+                        "and POP309E): people who moved their legal domicile to or from abroad. Most Romanians abroad "
+                        "keep their domicile at home and are not in it, so this is the tip of emigration; the Living "
+                        "here lens shows the rest." + per_res + blank + DOMAIN_NOTE,
+         "values": spread(life["net_migration"])},
+        {"id": "tourism", "group": "life", "name": "Tourism", "icon": "l-commute", "emoji": "🏨",
+         "unit": "tourist nights per resident", "format": "float", "scale": "log", "higher_is": "neutral",
+         "source": "ins_tur105h", "ramp": ["#14303a", "#1f5b6a", "#2f8f8f", "#7cc2a0", "#e6e39a", "#fff7d0"],
+         "description": f"Nights tourists spent in registered accommodation in {social.nights_year} (INS TUR105H, the "
+                        "twelve months added). Only places with ten beds or more report; a UAT without any is blank."
+                        + per_res + DOMAIN_NOTE, "values": spread(life["tourism"])},
+        {"id": "living_space", "group": "life", "name": "Living space", "icon": "l-home", "emoji": "🏠",
+         "unit": "m² per resident", "format": "float", "scale": "linear", "higher_is": "good",
+         "source": "ins_loc103b", "ramp": ["#3b1f2b", "#71394a", "#a7605a", "#d79a6c", "#efd18f", "#fbf2c8"],
+         "description": f"Living floor area of all homes at the end of {social.floor_year} (INS LOC103B). Empty homes "
+                        "count too, so places many have left look roomier than they live." + per_res + blank
+                        + DOMAIN_NOTE, "values": spread(life["living_space"])},
+        {"id": "water_use", "group": "life", "name": "Running water", "icon": "l-amenities", "emoji": "🚰",
+         "unit": "litres a day per resident", "format": "int", "scale": "log", "higher_is": "neutral",
+         "source": "ins_gos108a", "ramp": ["#2a1e14", "#5a4026", "#8a7a52", "#7fa8a6", "#4f8fc0", "#1f4f8f"],
+         "description": f"Drinking water the public network delivered for household use in {social.water_year} "
+                        "(INS GOS108A), per day. Blank where the UAT has no public water network: homes there rely "
+                        "on wells. Low values mean a network few homes are on yet." + per_res + DOMAIN_NOTE,
+         "values": spread(life["water_use"])},
+        {"id": "doctors", "group": "life", "name": "Doctors", "icon": "l-uninsured", "emoji": "🩺",
+         "unit": "doctors per 1,000 residents", "format": "float", "scale": "log", "higher_is": "good",
+         "source": "ins_san104b", "ramp": ["#2b1a1a", "#5e2b2b", "#9a4038", "#d3734a", "#f2b27a", "#fde7c4"],
+         "description": f"Doctors in public, mixed and private units at the end of {social.doctors_year} (INS "
+                        "SAN104B), counted where the unit is: county hospitals make towns high, and a commune with "
+                        "no practice is blank." + per_res + DOMAIN_NOTE, "values": spread(life["doctors"])},
+    ]
 
 
 def election_lenses(vote, spread):
@@ -882,7 +945,10 @@ def election_lenses(vote, spread):
     return out
 
 
-def counties_table(props, series, year, county, cells, city_of, pct, ages, fua_of, vote):
+LIFE_COLUMNS = ["birth_rate", "natural_change", "net_migration", "tourism", "living_space", "water_use", "doctors"]
+
+
+def counties_table(props, series, year, county, cells, city_of, pct, ages, fua_of, vote, social, life):
     hexes = defaultdict(list)
     for c, i in enumerate(county):
         if i >= 0:
@@ -929,6 +995,21 @@ def counties_table(props, series, year, county, cells, city_of, pct, ages, fua_o
         *[(lid, f"{name} (EU)", "pct", "% of valid votes", "neutral", "aep_2024",
            f"Share of the valid votes in the European Parliament election of {elections.DATE}.")
           for lid, _, name, _ in elections.EUP_LISTS],
+        ("birth_rate", "Births", "float", "per 1,000 a year", "neutral", "ins_pop201d",
+         f"Live births a year ({social.birth_years[0]}–{social.birth_years[-1]} mean) per 1,000 residents."),
+        ("natural_change", "Natural change", "float", "per 1,000 a year", "good", "ins_pop206d",
+         f"Births − deaths a year ({social.birth_years[0]}–{social.birth_years[-1]} mean) per 1,000 residents."),
+        ("net_migration", "Migration abroad", "float", "per 1,000 a year", "neutral", "ins_pop309e",
+         f"Definitive immigrants − emigrants a year ({social.migration_years[0]}–{social.migration_years[-1]} mean) "
+         "per 1,000 residents."),
+        ("tourism", "Tourism", "float", "nights per resident", "neutral", "ins_tur105h",
+         f"Tourist nights in registered accommodation in {social.nights_year} per resident."),
+        ("living_space", "Living space", "float", "m² per resident", "good", "ins_loc103b",
+         f"Living floor area at the end of {social.floor_year} per resident."),
+        ("water_use", "Running water", "int", "litres a day per resident", "neutral", "ins_gos108a",
+         f"Household drinking water from the public network in {social.water_year}, litres a day per resident."),
+        ("doctors", "Doctors", "float", "per 1,000 residents", "good", "ins_san104b",
+         f"Doctors at the end of {social.doctors_year} per 1,000 residents."),
         ("cbsa", "Town", "text", None, "neutral", "wikidata_uat", "cities.json id of the town, if the UAT is one."),
         ("cell", "Hex", "int", None, "neutral", "gisco_lau", "A land hex of the UAT, nearest its seat."),
     ]
@@ -944,6 +1025,7 @@ def counties_table(props, series, year, county, cells, city_of, pct, ages, fua_o
                      land_share(i, "forest"), land_share(i, "crop"), land_share(i, "developed"),
                      fua_of.get(p["siruta"]), vote["mayor"][i], vote["mayor_party"][i], vote["turnout_local"][i],
                      vote["turnout_eu"][i], *[vote[lid][i] for lid, *_ in elections.EUP_LISTS],
+                     *[life[k][i] for k in LIFE_COLUMNS],
                      city_of.get(p["siruta"]), cells.get(i)])
     return {"vintage": f"RPL2021; INS POP107D {year}",
             "fields": [{"key": k, "label": label, "format": fmt, "unit": unit, "higher_is": hi, "source": src,
@@ -958,7 +1040,7 @@ def download_inputs(force):
     for _, files in INPUTS.values():
         for name, url in files.items():
             download(SOURCE_ID, url, name, force=force, timeout=600, headers=headers,
-                     expect_binary=name.endswith((".png", ".json", ".csv", ".gpkg", ".geojson", ".zip", ".shp", ".dbf")))
+                     expect_binary=name.endswith((".png", ".json", ".csv", ".gpkg", ".geojson", ".zip", ".shp", ".dbf", ".pbf")))
 
 
 def record_provenance():

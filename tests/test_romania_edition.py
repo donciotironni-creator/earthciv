@@ -10,6 +10,7 @@ from __future__ import annotations
 import json
 import math
 import unittest
+from collections import defaultdict
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -189,12 +190,62 @@ class RomaniaTruthTest(unittest.TestCase):
         self.assertEqual([(p["name"], p["state"]) for p in infra["ports"]], [("Port of Constanța", "CT")])
         self.assertGreater(len(infra["roads"]), 300)
         self.assertGreater(len(infra["rail"]), 300)
-        w = {x["short"]: x["state"] for x in wonders["wonders"]}
+        w = {x["short"]: x["state"] for x in wonders["wonders"] if x["rule"] == "world_heritage"}
         self.assertEqual(len(w), 11, "UNESCO lists 11 Romanian properties (to 2024)")
         for short, county in {"Danube Delta": "TL", "Sighișoara": "MS", "Horezu Monastery": "VL",
                               "Brâncuși Ensemble": "GJ", "Roșia Montană": "AB", "Dacian Fortresses": "HD"}.items():
             with self.subTest(wonder=short):
                 self.assertEqual(w.get(short), county)
+
+    def test_osm_roads_parks_and_monuments(self):
+        """Roads from OpenStreetMap: motorways (class 0) run from Bucharest towards Pitești (A1) and Constanța (A2);
+        national roads reach every county. Wonders: the 13 national parks, and class-A monuments led by Bran Castle."""
+        infra, wonders, world = load("infrastructure"), load("wonders"), load("world")
+        owner = world["owner"]
+        abbr = [s["abbr"] for s in world["states"]]
+        motorway = {abbr[owner[c]] for a, b, cls in infra["roads"] if cls == 0 for c in (a, b)}
+        for county in ("B", "IF", "AG", "CT", "CJ", "TM", "AR"):
+            self.assertIn(county, motorway)
+        reached = {abbr[owner[c]] for a, b, _ in infra["roads"] for c in (a, b)}
+        self.assertEqual(reached, set(abbr), "every county has a national road")
+        self.assertIn("OpenStreetMap", infra["vintage"]["roads"])
+        rules = defaultdict(list)
+        for x in wonders["wonders"]:
+            rules[x["rule"]].append(x)
+        parks = {x["short"]: x["state"] for x in rules["national_park"]}
+        self.assertEqual(len(parks), 13)
+        self.assertEqual((parks["Retezat"], parks["Piatra Craiului"], parks["Munții Rodnei"]), ("HD", "BV", "BN"))
+        self.assertEqual(len(rules["landmark"]), 20)
+        top = rules["landmark"][0]
+        self.assertEqual((top["name"], top["state"]), ("Castelul Bran", "BV"))
+        self.assertEqual(len({x["cell"] for x in wonders["wonders"] if x["rule"] == "landmark"}), 20)
+
+    def test_daily_life(self):
+        """INS locality tables per resident: deaths outnumber births in most UATs; Bucharest and the university towns
+        have the most doctors; the seaside and mountain resorts the most tourist nights."""
+        c = load("counties")
+        col = {k: c["columns"].index(k) for k in c["columns"]}
+        rows = {(r[col["name"]], r[col["state"]]): r for r in c["rows"]}
+        get = lambda name, st, k: rows[(name, st)][col[k]]
+        natural = [r[col["natural_change"]] for r in c["rows"] if r[col["natural_change"]] is not None]
+        self.assertGreater(len(natural), 3100)
+        self.assertGreater(sum(v < 0 for v in natural) / len(natural), 0.7)
+        doctors = sorted(r[col["doctors"]] for r in c["rows"] if r[col["doctors"]] is not None)
+        median = doctors[len(doctors) // 2]
+        for town, st in (("București", "B"), ("Cluj-Napoca", "CJ"), ("Iași", "IS"), ("Târgu Mureș", "MS")):
+            self.assertGreater(get(town, st, "doctors"), 5 * median, town)
+        tourism = sorted((r[col["tourism"]], r[col["name"]]) for r in c["rows"] if r[col["tourism"]] is not None)
+        top = {name for _, name in tourism[-15:]}
+        self.assertTrue(top & {"Eforie", "Mangalia", "Băile Herculane", "Sinaia", "Predeal", "Băile Felix",
+                               "Sânmartin", "Costinești"}, top)
+        for k in ("living_space", "water_use", "birth_rate", "net_migration"):
+            vals = [r[col[k]] for r in c["rows"] if r[col[k]] is not None]
+            self.assertGreater(len(vals), 2000, k)
+        space = [r[col["living_space"]] for r in c["rows"] if r[col["living_space"]] is not None]
+        self.assertTrue(all(5 < v < 300 for v in space), (min(space), max(space)))  # Brebu Nou: holiday homes
+        lenses = {x["id"]: x for x in load("lenses")["lenses"]}
+        for k in ("birth_rate", "natural_change", "net_migration", "tourism", "living_space", "water_use", "doctors"):
+            self.assertIn(k, lenses)
 
     def test_earthquakes_cluster_in_vrancea(self):
         """Vrancea, at the bend of the Carpathians, has most of Romania's earthquakes and the strongest (1940, M7.7);

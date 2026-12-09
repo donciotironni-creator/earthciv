@@ -66,11 +66,13 @@ a reviewer finds an error, so it cannot come back.
 
 | Layer | Source | Rule |
 |---|---|---|
-| Roads | Natural Earth 1:10m | Scale rank 8 or less; class 0 is Natural Earth's expressway flag (motorways), ferry routes left out. Map art: recent motorways are missing |
-| Rail | Natural Earth 1:10m | Tier 0 is scale rank 5 or less |
+| Roads | OpenStreetMap (Geofabrik's daily Romania extract, read with DuckDB's spatial extension) | Class 0: `highway=motorway` (the autostrăzi open to traffic); class 1: `trunk` and `primary` (national roads, expressways). Slip roads, roads under construction and smaller roads are left out |
+| Rail | OpenStreetMap | `railway=rail` with `usage=main` (tier 0) or `branch` (tier 1) and no `service` tag: sidings, yards and disused lines are left out |
 | Airports | Eurostat avia_paoa, latest year; OurAirports positions by ICAO code | Passengers carried; boardings are departing passengers as reported. Large 5M+, medium 1M+. Airports with no figure for the year (Brașov, Constanța and small ones) are not shown, and the rule says which |
 | Ports | Eurostat mar_mg_aa_pwhd | Goods handled; Constanța is Romania's only port in the table. Danube ports have no open port-level figures |
 | World Heritage | UNESCO's page for Romania (names, inscription years); Wikidata P757 (points) | All 11 properties, one point each: the property's own point, or its first Romanian component when that point is abroad or missing (the beech forests are a property shared by 18 countries) |
+| National parks | Wikidata (national park, Q46169, in Romania) | All 13, at their Wikidata point; the build stops on another count. No visitor counts by park are published, so they are ordered by name |
+| Landmarks | Wikidata: class-A codes of the List of Historical Monuments (LMI, P1770) | The 20 class-A monuments with pages on the most Wikimedia sites (a measure of fame abroad, not of value; Bran Castle leads), World Heritage items left out, one wonder a hex and at most two a UAT |
 
 ## Earthquakes (`pipeline/romania_hazards.py`)
 
@@ -130,6 +132,23 @@ six sectors are summed into Bucharest.
 * The parliamentary election of December 2024 (parties separately) and the 2025 presidential election are not in the
   copy; they need AEP's own files.
 
+## Daily life (`pipeline/romania_social.py`)
+
+INS TEMPO locality tables, joined on SIRUTA and divided by the residents at the 2021 census (the domicile count
+includes people who have left, and would flatter places with high emigration). A UAT a table does not list is blank,
+never 0. Each table uses its latest year with values for 90 % of the UATs it lists; small yearly flows are averaged
+over the last three.
+
+| Lens | Table | Rule |
+|---|---|---|
+| Births | POP201D | Live births a year per 1,000 residents, by the mother's domicile |
+| Natural change | POP201D, POP206D | Births − deaths a year per 1,000 residents; negative in most UATs |
+| Migration abroad | POP309E, POP310E | Definitive immigrants − emigrants a year per 1,000: only people who move their domicile, the tip of emigration |
+| Tourism | TUR105H | Tourist nights in registered accommodation (ten beds or more), the twelve months of the latest full year, per resident |
+| Living space | LOC103B | Living floor area at the end of the year per resident; empty homes count |
+| Running water | GOS108A | Household drinking water from the public network, litres a day per resident; blank where there is no network |
+| Doctors | SAN104B | Doctors in public, mixed and private units per 1,000 residents, counted where the unit is |
+
 ## Advisors
 
 The advisors' texts are in `web/data/ro/text.json` (`advisor.*`, `fields.*`): every blurb promises only what the data
@@ -142,7 +161,7 @@ numeric column with no value in any row. Other differences:
   farming their own land (that base inflated the quotients: manufacturing's by 11 %).
 * **People**: median age by domicile for every UAT (POP107D, 1 January 2026; the Age lens), plotted against
   population change, since no born-abroad figures by UAT can be read.
-* **Culture**: World Heritage only; the earthquake lenses stand in for the disaster records Romania does not publish.
+* **Culture**: World Heritage, the 13 national parks and 20 class-A historical monuments; the earthquake lenses stand in for the disaster records Romania does not publish.
 * **Military**: not built (no open list of bases or defence staff by county), and it says so.
 
 ## Language

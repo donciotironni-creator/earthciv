@@ -37,7 +37,18 @@ FIELDS = sparql(f"""SELECT DISTINCT ?item ?itemLabel ?coord ?typeLabel WHERE {{
 UNESCO = sparql(f"""SELECT ?item ?itemLabel ?coord ?whs WHERE {{
   ?item wdt:P17 wd:Q218; wdt:P757 ?whs. OPTIONAL {{ ?item wdt:P625 ?coord }} {LABELS} }}""")
 
-QUERIES = {"wd_power.csv": POWER, "wd_mines.csv": MINES, "wd_fields.csv": FIELDS, "wd_unesco.csv": UNESCO}
+# National parks of Romania (Q46169, country Romania), with their point.
+PARKS = sparql(f"""SELECT DISTINCT ?item ?itemLabel ?coord WHERE {{
+  ?item wdt:P31 wd:Q46169; wdt:P17 wd:Q218. OPTIONAL {{ ?item wdt:P625 ?coord }} {LABELS} }}""")
+# Historical monuments of national and universal value: class A of the List of Historical Monuments (LMI code P1770,
+# "XX-II-m-A-01234" for a monument, "-a-" for an ensemble), with the number of Wikimedia sites that have a page on them
+# and their World Heritage id when they have one.
+MONUMENTS = sparql(f"""SELECT ?item ?itemLabel ?coord ?lmi ?links ?whs WHERE {{
+  ?item wdt:P1770 ?lmi; wdt:P625 ?coord; wikibase:sitelinks ?links.
+  FILTER(REGEX(?lmi, "^[A-Z]+-[IVX]+-[ma]-A-") && ?links >= 5) OPTIONAL {{ ?item wdt:P757 ?whs }} {LABELS} }}""")
+
+QUERIES = {"wd_power.csv": POWER, "wd_mines.csv": MINES, "wd_fields.csv": FIELDS, "wd_unesco.csv": UNESCO,
+           "wd_parks.csv": PARKS, "wd_monuments.csv": MONUMENTS}
 
 
 def rows(name: str) -> list[dict]:

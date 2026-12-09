@@ -2,7 +2,8 @@
 Heritage). Called from pipeline/romania.py; docs/ROMANIA.md gives every rule. The worked example is
 pipeline/malaysia_layers.py, whose file readers and site placing are reused.
 
-* Roads and rail: Natural Earth v5.1.2 1:10m, as every edition (map art, not a survey).
+* Roads and rail: OpenStreetMap (Geofabrik's Romania extract): motorways, trunk and primary roads; main and branch
+  railways. Read with DuckDB's spatial extension, snapped to hex-centre links.
 * Airports: Eurostat `avia_paoa`, passengers by reporting airport, the latest year; positions from OurAirports by ICAO
   code. Boardings are Eurostat's departing passengers, not an estimate.
 * Ports: Eurostat `mar_mg_aa_pwhd`, goods handled in the EU's main maritime ports. Constanța is Romania's only one;
@@ -17,22 +18,28 @@ import csv
 import html
 import math
 import re
-from collections import defaultdict
+from collections import Counter, defaultdict
 
 import numpy as np
 
 from . import romania_tempo as tempo
 from . import romania_wikidata as wd
-from .malaysia_layers import EARTH, OURAIRPORTS_URL, RAIL_TIERS, ROAD_CLASSES, Places, dbf_rows, shp_lines
+from .malaysia_layers import OURAIRPORTS_URL, RAIL_TIERS, Places
 from .romania_economy import eurostat
 
 BBOX = (19.3, 43.0, 30.7, 48.9)  # as pipeline/romania.py
-ROAD_LAST, RAIL_MAIN = 8, 5  # Natural Earth scale ranks, as Malaysia
+OSM_URL = "https://download.geofabrik.de/europe/romania-latest.osm.pbf"
+OSM_FILE = "geofabrik_romania.osm.pbf"
+OSM_MEMORY = "2GB"  # DuckDB's cap while reading the extract (the server has little RAM to spare)
+# OSM highway classes drawn, and their class: 0 motorways (autostrăzi), 1 trunk and primary roads (national roads,
+# expressways). Links, roads under construction and smaller roads are left out.
+OSM_ROADS = {"motorway": 0, "trunk": 1, "primary": 1}
 HUB_PAX = {"L": 5_000_000, "M": 1_000_000}  # passengers carried a year; below M an airport is a small hub
 HUBS = {"L": "Large hub (5M+ passengers)", "M": "Medium hub (1M+)", "S": "Small hub", "N": "Nonhub airport"}
 # Eurostat's reporting airports in Romania: RO_ + ICAO code. Listed so that a new one in the table is noticed.
 AIRPORTS = ["LRAR", "LRBC", "LRBM", "LRBS", "LRBV", "LRCK", "LRCL", "LRCS", "LRCV", "LRIA", "LROD", "LROP", "LRSB",
             "LRSM", "LRSV", "LRTC", "LRTM", "LRTR"]
+ROAD_CLASSES = [{"id": "main", "name": "Motorway"}, {"id": "major", "name": "National road"}]
 PORTS = {"RO_0ROCND": ("constanta", "Port of Constanța", "coastal", 28.6417, 44.1667)}  # Eurostat code -> (id, name, type, lon, lat)
 UNESCO_URL = "https://whc.unesco.org/en/statesparties/ro"
 UNESCO_FILE = "unesco_ro.html"
@@ -41,17 +48,23 @@ UNESCO_SHORT = {  # UNESCO id -> the short name on the map
     "902": "Sighișoara", "904": "Wooden Churches", "906": "Dacian Fortresses", "1133": "Primeval Beech Forests",
     "1473": "Brâncuși Ensemble", "1552": "Roșia Montană", "1718": "Roman Limes",
 }
+NATIONAL_PARKS = 13  # Romania's national parks (Law 5/2000 and later designations): the build stops on another count
+LANDMARKS, LANDMARKS_PER_UAT = 20, 2  # class-A historical monuments drawn, and at most this many in one UAT
+# Wikidata items that carry a class-A LMI code but are not the monument: left out, with the reason.
+NOT_MONUMENTS = {"Q1549161": "the Archeparchy of Făgăraș and Alba Iulia, a church organisation that carries the LMI "
+                             "code of its cathedral ensemble in Blaj"}
 UNESCO_KIND = {"588": "natural", "1133": "natural"}  # the rest are cultural: landmark
 # Positions for properties Wikidata has no Romanian point for: (lon, lat, what the point is). Checked by hand.
 UNESCO_POINT = {}
 
 
 def register_inputs(source):
-    source("natural_earth_transport", "Natural Earth v5.1.2 roads and railroads", "Natural Earth",
-           "https://www.naturalearthdata.com/", "Public domain", "v5.1.2 (1:10m)", ["Roads and rail on the map"],
-           "Roads and railroads at 1:10m as map art, read from the shapefiles of the pinned release.", {
-               f"ne_{layer}.{ext}": f"{EARTH}/10m_cultural/ne_10m_{layer}.{ext}"
-               for layer in ("roads", "railroads") for ext in ("shp", "dbf")})
+    source("osm_geofabrik", "OpenStreetMap: Romania extract", "OpenStreetMap contributors, via Geofabrik",
+           "https://download.geofabrik.de/europe/romania.html", "ODbL 1.0 (© OpenStreetMap contributors)",
+           "Daily extract, as downloaded", ["Roads and rail on the map"],
+           "The whole of Romania in OpenStreetMap. The map draws motorways, trunk and primary roads (highway=motorway, "
+           "trunk, primary) and railways in use as main or branch lines (railway=rail, usage=main or branch, no "
+           "service tag).", {OSM_FILE: OSM_URL})
     source("ourairports", "OurAirports", "OurAirports (David Megginson)", "https://ourairports.com/data/",
            "Public domain", "As retrieved", ["Airport positions by ICAO code"],
            "Airport reference points; the passenger figures come from Eurostat.", {"ourairports.csv": OURAIRPORTS_URL})
@@ -75,11 +88,53 @@ def register_inputs(source):
            ["Positions of World Heritage wonders"],
            "Items in Romania with a World Heritage Site id (P757): the properties and their component parts, with "
            "coordinates.", {"wd_unesco.csv": wd.UNESCO})
+    source("wikidata_parks", "Wikidata: national parks of Romania", "Wikidata contributors",
+           "https://www.wikidata.org/wiki/Q46169", "CC0", "Query result at build time", ["National park wonders"],
+           "Items that are a national park (Q46169) in Romania, with their coordinates.", {"wd_parks.csv": wd.PARKS})
+    source("wikidata_lmi", "Wikidata: class-A historical monuments of Romania", "Wikidata contributors (LMI codes "
+           "from the Ministry of Culture's List of Historical Monuments)", "https://www.wikidata.org/wiki/Property:P1770",
+           "CC0", "Query result at build time", ["Landmark wonders"],
+           "Items with a class-A code (national and universal value) of the List of Historical Monuments (LMI, P1770), "
+           "with coordinates, their World Heritage id (P757) and the number of Wikimedia sites with a page on them.",
+           {"wd_monuments.csv": wd.MONUMENTS})
 
 
 # -------------------------------------------------------------------------------------- infrastructure.json
+def osm_lines(source_dir):
+    """{"roads": [(class, [(lon, lat), …])], "rail": [(tier, [(lon, lat), …])]} from the OSM extract, read with
+    DuckDB's spatial extension (ST_ReadOSM): the ways and then only the nodes they use."""
+    import duckdb
+
+    pbf = str(source_dir / OSM_FILE)
+    con = duckdb.connect()
+    con.execute(f"INSTALL spatial; LOAD spatial; SET memory_limit='{OSM_MEMORY}'; SET threads=2")
+    road_case = " ".join(f"WHEN '{k}' THEN {v}" for k, v in OSM_ROADS.items())
+    con.execute(f"""CREATE TABLE ways AS
+        SELECT id, 'roads' AS layer, CASE tags['highway'] {road_case} END AS tier, refs FROM ST_ReadOSM('{pbf}')
+        WHERE kind = 'way' AND tags['highway'] IN ({', '.join(f"'{k}'" for k in OSM_ROADS)})
+        UNION ALL
+        SELECT id, 'rail', CASE tags['usage'] WHEN 'main' THEN 0 ELSE 1 END, refs FROM ST_ReadOSM('{pbf}')
+        WHERE kind = 'way' AND tags['railway'] = 'rail' AND tags['usage'] IN ('main', 'branch')
+          AND tags['service'] IS NULL""")
+    con.execute("CREATE TABLE need AS SELECT DISTINCT unnest(refs) AS id FROM ways")
+    con.execute(f"""CREATE TABLE nodes AS SELECT n.id, n.lon, n.lat FROM ST_ReadOSM('{pbf}') n JOIN need USING (id)
+        WHERE n.kind = 'node'""")
+    where = {r[0]: (r[1], r[2]) for r in con.execute("SELECT id, lon, lat FROM nodes").fetchall()}
+    out = {"roads": [], "rail": []}
+    for layer, tier, refs in con.execute("SELECT layer, tier, refs FROM ways ORDER BY id").fetchall():
+        points = [where[n] for n in refs if n in where]
+        if len(points) >= 2:
+            out[layer].append((tier, points))
+    return out
+
+
+def osm_date(source_dir):
+    import datetime
+    return datetime.date.fromtimestamp((source_dir / OSM_FILE).stat().st_mtime).isoformat()
+
+
 def road_rail_links(source_dir, grid, xy, owners):
-    """{"roads": [[a, b, class]], "rail": [[a, b, tier]]}: Natural Earth lines as links between land hex centres."""
+    """{"roads": [[a, b, class]], "rail": [[a, b, tier]]}: OSM lines as links between land hex centres."""
     from .build.infrastructure import links_of, sample_cells
 
     def keep(x, y):
@@ -87,24 +142,15 @@ def road_rail_links(source_dir, grid, xy, owners):
         return cell >= 0 and owners[cell] >= 0
 
     out = {}
-    for layer, filename, main, last in (("roads", "roads", None, ROAD_LAST), ("rail", "railroads", RAIL_MAIN, 99)):
+    for layer, lines in osm_lines(source_dir).items():
         edges = {}
-        for row, shape in zip(dbf_rows(source_dir / f"ne_{filename}.dbf"), shp_lines(source_dir / f"ne_{filename}.shp")):
-            rank = int(row["scalerank"] or 0)
-            if shape is None or rank > last or row.get("type") == "Ferry Route":
-                continue
-            (x0, y0, x1, y1) = shape[0]
-            if x1 < BBOX[0] or x0 > BBOX[2] or y1 < BBOX[1] or y0 > BBOX[3]:
-                continue
-            # Roads: class 0 is what Natural Earth flags an expressway (Romania's motorways); rail: tier 0 by rank
-            tier = int(row.get("expressway") != "1") if layer == "roads" else int(rank > main)
-            for line in shape[1]:
-                lon, lat = zip(*line)
-                px, py = xy(np.array(lon), np.array(lat))
-                for run in sample_cells(grid, list(zip(px.tolist(), py.tolist())), keep):
-                    for a, b in links_of(grid, run):
-                        if owners[a] >= 0 and owners[b] >= 0:
-                            edges[(a, b)] = min(edges.get((a, b), tier), tier)
+        for tier, line in lines:
+            lon, lat = zip(*line)
+            px, py = xy(np.array(lon), np.array(lat))
+            for run in sample_cells(grid, list(zip(px.tolist(), py.tolist())), keep):
+                for a, b in links_of(grid, run):
+                    if owners[a] >= 0 and owners[b] >= 0:
+                        edges[(a, b)] = min(edges.get((a, b), tier), tier)
         out[layer] = [[a, b, tier] for (a, b), tier in sorted(edges.items())]
     return out
 
@@ -174,13 +220,12 @@ def infrastructure_doc(source_dir, grid, xy, owners, where):
     print(f"    infrastructure: {len(links['roads'])} road links, {len(links['rail'])} rail links, "
           f"{len(airports)} airports ({year}; no figure: {missing}), ports: {[(p['name'], p['tons']) for p in ports]}")
     rules = {
-        "roads": f"Natural Earth 1:10m roads at scale rank {ROAD_LAST} or less, sampled every 4 km and snapped to "
-                 "hex-centre links. Class 0 (main highways) is what Natural Earth flags as an expressway, class 1 the rest; "
-                 "ferry routes are left out. "
-                 "Natural Earth is map art, not a survey: motorways opened since its release, and smaller national "
-                 "roads, are missing.",
-        "rail": f"Natural Earth 1:10m railroads, sampled every 4 km and snapped to hex-centre links; tier 0 (main "
-                f"line) is scale rank {RAIL_MAIN} or less, as in the other editions.",
+        "roads": "OpenStreetMap roads, sampled every 4 km and snapped to hex-centre links. Class 0: motorways "
+                 "(highway=motorway, the autostrăzi open to traffic); class 1: trunk and primary roads (national roads "
+                 "and expressways). Slip roads and roads under construction are left out.",
+        "rail": "OpenStreetMap railways (railway=rail) used as main or branch lines, sampled every 4 km and snapped to "
+                "hex-centre links; tier 0 is usage=main, tier 1 usage=branch. Sidings, yards and disused lines are "
+                "left out.",
         "ports": f"Romania's ports in Eurostat's main-ports table (goods handled, {ports[0]['year']}): only Constanța. "
                  "The Danube ports (Galați, Brăila, Giurgiu and others) are in no open port-level table and are not "
                  "shown.",
@@ -189,10 +234,10 @@ def infrastructure_doc(source_dir, grid, xy, owners, where):
                     f"classes by passengers carried: large {HUB_PAX['L']:,}+, medium {HUB_PAX['M']:,}+, small the rest."
                     + (f" No {year} figure, so not shown: {', '.join(missing)}." if missing else ""),
     }
-    return dict(version=1, vintage={"roads": "Natural Earth v5.1.2 (1:10m)", "rail": "Natural Earth v5.1.2 (1:10m)",
+    return dict(version=1, vintage={"roads": f"OpenStreetMap, {osm_date(source_dir)}", "rail": f"OpenStreetMap, {osm_date(source_dir)}",
                                     "ports": f"Eurostat, goods handled {ports[0]['year']}",
                                     "airports": f"Eurostat, passengers {year}"},
-                sources=["natural_earth_transport", "ourairports", "eurostat_airports", "eurostat_ports"],
+                sources=["osm_geofabrik", "ourairports", "eurostat_airports", "eurostat_ports"],
                 road_classes=ROAD_CLASSES, rail_tiers=RAIL_TIERS, rules=rules, hubs=HUBS, ports=ports,
                 airports=airports, **links)
 
@@ -242,6 +287,31 @@ def _in_romania(where, lon, lat):
     return cell >= 0 and where.owners[cell] >= 0
 
 
+def national_parks():
+    """[(qid, name, lon, lat)] of the national parks, one row per item, sorted by name."""
+    seen = {}
+    for r in wd.rows("wd_parks.csv"):
+        if r["lon"] is None or not r["label"]:
+            raise ValueError(f"national park {r['qid']} lacks a point or a label")
+        seen.setdefault(r["qid"], (r["qid"], r["label"], r["lon"], r["lat"]))
+    if len(seen) != NATIONAL_PARKS:
+        raise ValueError(f"Wikidata lists {len(seen)} national parks in Romania, not {NATIONAL_PARKS}: "
+                         f"{sorted(p[1] for p in seen.values())}")
+    return sorted(seen.values(), key=lambda p: p[1])
+
+
+def monuments():
+    """[(qid, name, lon, lat, sites)] of class-A monuments that are not World Heritage, most pages first."""
+    best = {}
+    for r in wd.rows("wd_monuments.csv"):
+        if r["whs"] or not r["label"] or r["lon"] is None or r["qid"] in NOT_MONUMENTS:
+            continue
+        row = (r["qid"], r["label"], r["lon"], r["lat"], int(r["links"]))
+        best.setdefault(r["qid"], row)
+    unesco = {r["qid"] for r in wd.rows("wd_monuments.csv") if r["whs"]}
+    return sorted((v for k, v in best.items() if k not in unesco), key=lambda m: (-m[4], m[1]))
+
+
 def wonders_doc(source_dir, where):
     listed = unesco_list(source_dir)
     points = unesco_points(where)
@@ -255,17 +325,51 @@ def wonders_doc(source_dir, where):
             at_part.append(f"{UNESCO_SHORT[whs]} at {p[2]}")
         out.append(dict(id=f"unesco-{whs}", name=name, short=UNESCO_SHORT[whs], kind=UNESCO_KIND.get(whs, "landmark"),
                         rule="world_heritage", rank=k, metrics={"inscribed": year}, **at, cells=None, curated=False))
-    print(f"    wonders: {len(out)} World Heritage properties; drawn at a point of: {at_part}")
+    for k, (qid, name, lon, lat) in enumerate(national_parks(), 1):
+        at = where.place(lon, lat)
+        if at is None:
+            raise ValueError(f"{name} has no land hex within reach")
+        out.append(dict(id=f"park-{qid}", name=name, short=name.removeprefix("Parcul Național "), kind="natural",
+                        rule="national_park", rank=k, metrics={}, **at, cells=None, curated=False))
+    taken, per_uat, skipped = {w["cell"] for w in out}, Counter(), []
+    landmarks = []
+    for qid, name, lon, lat, sites in monuments():
+        if len(landmarks) == LANDMARKS:
+            break
+        at = where.place(lon, lat)  # a monument on the shore moves to the nearest land hex
+        if at is None:
+            raise ValueError(f"{name} has no land hex within reach")
+        if at["cell"] in taken or per_uat[at["county"]] >= LANDMARKS_PER_UAT:
+            skipped.append(name)
+            continue
+        taken.add(at["cell"])
+        per_uat[at["county"]] += 1
+        landmarks.append(dict(id=f"lmi-{qid}", name=name, short=name, kind="landmark", rule="landmark",
+                              rank=len(landmarks) + 1, metrics={"sites": sites}, **at, cells=None, curated=False))
+    out += landmarks
+    print(f"    wonders: {len(out)} ({Counter(w['rule'] for w in out)}); World Heritage drawn at a point of: "
+          f"{at_part}; monuments skipped (hex taken or UAT full): {skipped}")
     latest = max(y for _, _, y in listed)
     return {
-        "version": 1, "vintage": {"world_heritage": f"UNESCO World Heritage List, inscriptions to {latest}"},
-        "sources": ["unesco_whc", "wikidata_unesco"], "national": {},
+        "version": 1, "vintage": {"world_heritage": f"UNESCO World Heritage List, inscriptions to {latest}",
+                                  "parks": "Wikidata, as queried", "landmarks": "LMI class A (Wikidata), as queried"},
+        "sources": ["unesco_whc", "wikidata_unesco", "wikidata_parks", "wikidata_lmi"], "national": {},
         "rules": [{"id": "world_heritage", "kind": "landmark", "kinds": ["natural", "landmark"], "year": latest,
                    "listed": "UNESCO World Heritage Site",
-                   "text": f"Every Romanian property on UNESCO's World Heritage List ({len(out)}), one point each. A "
+                   "text": f"Every Romanian property on UNESCO's World Heritage List ({len(listed)}), one point each. A "
                            "property made of many sites (the painted churches, the fortified churches, the wooden "
                            "churches, the beech forests, the Roman frontier) is drawn at its own Wikidata point or at "
-                           "one of its Romanian parts. Ordered by name, not ranked."}],
+                           "one of its Romanian parts. Ordered by name, not ranked."},
+                  {"id": "national_park", "kind": "natural", "kinds": ["natural"],
+                   "text": f"Romania's {NATIONAL_PARKS} national parks, at their Wikidata point. Romania publishes no "
+                           "visitor counts by park, so they are ordered by name, not ranked."},
+                  {"id": "landmark", "kind": "landmark", "measure": "sites", "measure_name": "Wikipedia editions",
+                   "text": f"The {LANDMARKS} class-A historical monuments (national and universal value, in the "
+                           "Ministry of Culture's List of Historical Monuments) with pages in the most Wikipedia "
+                           "editions and other Wikimedia sites: a measure of fame abroad, not of value. World "
+                           f"Heritage sites are left out (drawn above), and so is a monument in a hex that already "
+                           f"holds a wonder; at most {LANDMARKS_PER_UAT} per UAT."
+                           + (f" Skipped by those limits: {', '.join(skipped)}." if skipped else "")}],
         "wonders": out}
 
 

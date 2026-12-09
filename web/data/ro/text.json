@@ -7,13 +7,15 @@
   ],
   "advisor.culture.sources": [
     "unesco_whc",
-    "wikidata_unesco"
+    "wikidata_unesco",
+    "wikidata_parks",
+    "wikidata_lmi"
   ],
   "advisor.culture.disaster_sources": [
     "usgs_quakes"
   ],
   "advisor.culture.caveats": [
-    "Wonders are UNESCO's World Heritage List and nothing else, so none is picked by hand.",
+    "Wonders follow published lists, none picked by hand: UNESCO's World Heritage List, Romania's 13 national parks and the class-A historical monuments with pages in the most Wikipedia editions (fame abroad, not value). No visitor counts by park or monument are published.",
     "No disaster records: Romania publishes no open event-by-event database of disasters with losses. The map's Earthquakes and Strongest earthquake lenses (USGS catalogue) stand in for the main hazard.",
     "Faith by county exists only in the 2021 census tables, which cannot be read from here."
   ],
@@ -21,7 +23,7 @@
     "No freight routes: Romania publishes no open freight flows between counties.",
     "Ports: Eurostat's main-ports table lists only Constanța for Romania. The Danube ports (Galați, Brăila, Giurgiu and others) have no open port-level figures and are not shown.",
     "Airports: only those with a passenger figure for the latest year in Eurostat; Brașov, Constanța and the small ones are missing that year and are not shown (the map layer's rule names them).",
-    "Roads and rail are Natural Earth's 1:10 million lines: map art, not a network. Motorways opened in recent years are missing."
+    "Roads and rail are OpenStreetMap's: motorways, national roads and main and branch railways, snapped to the hexes. Smaller roads are left out, and OpenStreetMap is as current as its volunteers."
   ],
   "advisor.explorer.caveats": [
     "Population is the resident population at the 2021 census (RPL2021, 1 December 2021), taken from Wikidata's copy of the INS figures; the national sum differs from INS's published total by 204 people and one UAT (Grințieș) is estimated (≈). Both will be replaced by INS's own UAT file when it can be read.",
@@ -177,8 +179,8 @@
     "gisco_lau",
     "ins_fom103g"
   ],
-  "advisor.culture.blurb": "Romania's World Heritage, and the earthquakes of Vrancea.",
-  "advisor.culture.wonders_note": "Hover a wonder to find it on the map; click to fly there. All 11 Romanian properties on UNESCO's World Heritage List, one point each.",
+  "advisor.culture.blurb": "Romania's World Heritage, national parks and great monuments, and the earthquakes of Vrancea.",
+  "advisor.culture.wonders_note": "Hover a wonder to find it on the map; click to fly there. The 11 Romanian properties on UNESCO's World Heritage List, the 13 national parks and 20 class-A historical monuments, one point each.",
   "advisor.military.blurb": "Bases and defence: not built for Romania, as no open list of bases or defence staff by county was found.",
   "advisor.military.empty": "Not built for Romania: the Ministry of National Defence publishes no open list of bases, and INS no defence staff by county, so the General has nothing to report.",
   "advisor.explorer.region_example": "e.g. CJ",

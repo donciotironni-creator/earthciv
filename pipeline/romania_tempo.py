@@ -84,7 +84,8 @@ def locality_table(code: str, pick: dict[int, list[str]] | None = None, years: l
     jud, loc = d["nomJud"] - 1, d["nomLoc"] - 1
     if jud < 0 or loc < 0:
         raise ValueError(f"{code} has no county and locality dimensions")
-    year_dim = next(i for i, dim in enumerate(dims) if dim["options"][0]["label"].strip().startswith("Anul"))
+    year_dim = next(i for i, dim in enumerate(dims)
+                    if _norm(dim["options"][0]["label"]).startswith(("anul", "luna", "trimestrul")))
     pick = pick or {}
     fixed: list[list[int] | None] = []
     for i, dim in enumerate(dims):

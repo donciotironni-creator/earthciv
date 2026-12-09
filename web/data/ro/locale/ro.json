@@ -1016,12 +1016,114 @@
   "United Right (USR–PMP–FD)'s share of the valid votes in the European Parliament election. Results of 9 June 2024 (AEP final reports, via Code for Romania's copy), in the UAT that covers most of the hex. Colours span the 2nd–98th percentile of hexes; values beyond are drawn at the end colours.": "Ponderea Alianței Dreapta Unită (USR–PMP–FD) în voturile valabil exprimate la alegerile europarlamentare. Rezultatele din 9 iunie 2024 (procesele-verbale finale AEP, din copia Code for Romania), în UAT-ul care acoperă cea mai mare parte a hexagonului. Culorile acoperă percentilele 2–98 ale hexagoanelor; valorile din afara lor sunt desenate cu culorile de la capete.",
   "Voters in the European Parliament election ÷ voters on the precincts' lists. Anyone could vote away from home on a supplementary list and is counted where they voted, so university towns and resorts run high. The lists hold everyone with their domicile in the UAT, including people living abroad, so turnout is low where many have left (compare the Living here lens). Results of 9 June 2024 (AEP final reports, via Code for Romania's copy), in the UAT that covers most of the hex. Colours span the 2nd–98th percentile of hexes; values beyond are drawn at the end colours.": "Votanții la europarlamentare ÷ alegătorii de pe listele secțiilor. Oricine putea vota în altă localitate, pe liste suplimentare, și e numărat unde a votat, așa că orașele universitare și stațiunile ies mari. Listele cuprind toți cei cu domiciliul în UAT, inclusiv cei care locuiesc în străinătate, așa că participarea e mică acolo de unde au plecat mulți (comparați cu lentila „Locuiesc aici”). Rezultatele din 9 iunie 2024 (procesele-verbale finale AEP, din copia Code for Romania), în UAT-ul care acoperă cea mai mare parte a hexagonului. Culorile acoperă percentilele 2–98 ale hexagoanelor; valorile din afara lor sunt desenate cu culorile de la capete.",
   "Voters in the mayoral election ÷ voters on the precincts' lists. The lists hold everyone with their domicile in the UAT, including people living abroad, so turnout is low where many have left (compare the Living here lens). Results of 9 June 2024 (AEP final reports, via Code for Romania's copy), in the UAT that covers most of the hex. Colours span the 2nd–98th percentile of hexes; values beyond are drawn at the end colours.": "Votanții la alegerea primarului ÷ alegătorii de pe listele secțiilor. Listele cuprind toți cei cu domiciliul în UAT, inclusiv cei care locuiesc în străinătate, așa că participarea e mică acolo de unde au plecat mulți (comparați cu lentila „Locuiesc aici”). Rezultatele din 9 iunie 2024 (procesele-verbale finale AEP, din copia Code for Romania), în UAT-ul care acoperă cea mai mare parte a hexagonului. Culorile acoperă percentilele 2–98 ale hexagoanelor; valorile din afara lor sunt desenate cu culorile de la capete.",
-  "Click a category to show only it": "Clic pe o categorie ca s-o vezi doar pe ea"
+  "Click a category to show only it": "Clic pe o categorie ca s-o vezi doar pe ea",
+  "Daily life": "Viața de zi cu zi",
+  "Births": "Nașteri",
+  "Natural change": "Spor natural",
+  "Migration abroad": "Migrație externă",
+  "Tourism": "Turism",
+  "Living space": "Suprafață locuibilă",
+  "Running water": "Apă curentă",
+  "Doctors": "Medici",
+  "Motorway": "Autostradă",
+  "National road": "Drum național",
+  "National parks": "Parcuri naționale",
+  "births a year per 1,000 residents": "nașteri pe an la 1.000 de locuitori",
+  "births − deaths a year per 1,000 residents": "nașteri − decese pe an la 1.000 de locuitori",
+  "immigrants − emigrants a year per 1,000 residents": "imigranți − emigranți pe an la 1.000 de locuitori",
+  "doctors per 1,000 residents": "medici la 1.000 de locuitori",
+  "litres a day per resident": "litri pe zi de locuitor",
+  "m² per resident": "m² pe locuitor",
+  "tourist nights per resident": "înnoptări turistice pe locuitor",
+  "Daily extract, as downloaded": "Extras zilnic, la data descărcării",
+  "Latest published year": "Ultimul an publicat",
+  "ODbL 1.0 (© OpenStreetMap contributors)": "ODbL 1.0 (© contributorii OpenStreetMap)",
+  "OpenStreetMap contributors, via Geofabrik": "Contributorii OpenStreetMap, prin Geofabrik",
+  ", OpenStreetMap contributors, via Geofabrik": ", contributorii OpenStreetMap, prin Geofabrik",
+  "Wikidata contributors (LMI codes from the Ministry of Culture's List of Historical Monuments)": "Contributorii Wikidata (coduri LMI din Lista monumentelor istorice a Ministerului Culturii)",
+  ", Wikidata contributors (LMI codes from the Ministry of Culture's List of Historical Monuments)": ", contributorii Wikidata (coduri LMI din Lista monumentelor istorice a Ministerului Culturii)",
+  "OpenStreetMap: Romania extract": "OpenStreetMap: extrasul pentru România",
+  "Wikidata: class-A historical monuments of Romania": "Wikidata: monumentele istorice de clasă A ale României",
+  "Wikidata: national parks of Romania": "Wikidata: parcurile naționale ale României",
+  "POP201D: live births by county and locality": "POP201D: născuți vii pe județe și localități",
+  "POP206D: deaths by county and locality": "POP206D: decedați pe județe și localități",
+  "POP309E: definitive emigrants by county and locality of departure": "POP309E: emigranți definitivi pe județe și localități de plecare",
+  "POP310E: definitive immigrants by county and locality of destination": "POP310E: imigranți definitivi pe județe și localități de destinație",
+  "TUR105H: overnight stays in tourist accommodation, by locality and month": "TUR105H: înnoptări în structuri de primire turistică, pe localități și luni",
+  "LOC103B: living floor area at the end of the year, by county and locality": "LOC103B: suprafața locuibilă la sfârșitul anului, pe județe și localități",
+  "GOS108A: drinking water distributed to consumers, by county and locality": "GOS108A: apa potabilă distribuită consumatorilor, pe județe și localități",
+  "SAN104B: medical staff by category and ownership, by county and locality": "SAN104B: personalul medico-sanitar pe categorii și forme de proprietate, pe județe și localități",
+  "Items that are a national park (Q46169) in Romania, with their coordinates.": "Elementele care sunt parc național (Q46169) în România, cu coordonatele lor.",
+  "Items with a class-A code (national and universal value) of the List of Historical Monuments (LMI, P1770), with coordinates, their World Heritage id (P757) and the number of Wikimedia sites with a page on them.": "Elementele cu un cod de clasă A (valoare națională și universală) din Lista monumentelor istorice (LMI, P1770), cu coordonate, codul UNESCO (P757) și numărul de site-uri Wikimedia care au o pagină despre ele.",
+  "The whole of Romania in OpenStreetMap. The map draws motorways, trunk and primary roads (highway=motorway, trunk, primary) and railways in use as main or branch lines (railway=rail, usage=main or branch, no service tag).": "Toată România din OpenStreetMap. Harta desenează autostrăzile, drumurile trunk și primare (highway=motorway, trunk, primary) și căile ferate folosite ca linii principale sau secundare (railway=rail, usage=main sau branch, fără eticheta service).",
+  "OpenStreetMap roads, sampled every 4 km and snapped to hex-centre links. Class 0: motorways (highway=motorway, the autostrăzi open to traffic); class 1: trunk and primary roads (national roads and expressways). Slip roads and roads under construction are left out.": "Drumuri din OpenStreetMap, eșantionate la fiecare 4 km și legate între centrele hexagoanelor. Clasa 0: autostrăzile deschise circulației (highway=motorway); clasa 1: drumurile trunk și primare (drumuri naționale și drumuri expres). Bretelele și drumurile în construcție sunt lăsate deoparte.",
+  "OpenStreetMap railways (railway=rail) used as main or branch lines, sampled every 4 km and snapped to hex-centre links; tier 0 is usage=main, tier 1 usage=branch. Sidings, yards and disused lines are left out.": "Căi ferate din OpenStreetMap (railway=rail) folosite ca linii principale sau secundare, eșantionate la fiecare 4 km și legate între centrele hexagoanelor; nivelul 0 este usage=main, nivelul 1 usage=branch. Liniile de garare, triajele și liniile dezafectate sunt lăsate deoparte.",
+  "Romania's 13 national parks, at their Wikidata point. Romania publishes no visitor counts by park, so they are ordered by name, not ranked.": "Cele 13 parcuri naționale ale României, în punctul lor din Wikidata. România nu publică numărul de vizitatori pe parc, așa că sunt ordonate după nume, nu clasate.",
+  "Deaths by the deceased's domicile, per locality and year. Read from TEMPO-Online (matrix POP206D) one county at a time.": "Decedații după domiciliul lor, pe localități și ani. Citit din TEMPO-Online (matricea POP206D), câte un județ odată.",
+  "Live births by the mother's domicile, per locality and year. Read from TEMPO-Online (matrix POP201D) one county at a time.": "Născuții vii după domiciliul mamei, pe localități și ani. Citit din TEMPO-Online (matricea POP201D), câte un județ odată.",
+  "Doctors working in public, mixed and private units at the end of the year, by the locality of the unit. Read from TEMPO-Online (matrix SAN104B) one county at a time.": "Medicii care lucrează în unități publice, mixte și private la sfârșitul anului, după localitatea unității. Citit din TEMPO-Online (matricea SAN104B), câte un județ odată.",
+  "Drinking water the public networks delivered to consumers in the year, for household use. Localities without a public water network are not listed. Read from TEMPO-Online (matrix GOS108A) one county at a time.": "Apa potabilă livrată consumatorilor de rețelele publice în cursul anului, pentru uz casnic. Localitățile fără rețea publică de apă nu apar. Citit din TEMPO-Online (matricea GOS108A), câte un județ odată.",
+  "Living floor area (arie desfășurată) of the housing stock at the end of the year, public and private. Read from TEMPO-Online (matrix LOC103B) one county at a time.": "Suprafața locuibilă (arie desfășurată) a fondului de locuințe la sfârșitul anului, publică și privată. Citit din TEMPO-Online (matricea LOC103B), câte un județ odată.",
+  "Nights spent by tourists in registered accommodation (hotels, guesthouses, campsites…) of ten beds or more, monthly; the twelve months of a year are added. Localities with no such accommodation are not listed. Read from TEMPO-Online (matrix TUR105H) one county at a time.": "Înnoptările turiștilor în structuri de primire înregistrate (hoteluri, pensiuni, campinguri…) de cel puțin zece locuri, lunar; se adună cele douăsprezece luni ale anului. Localitățile fără astfel de structuri nu apar. Citit din TEMPO-Online (matricea TUR105H), câte un județ odată.",
+  "People who gave up their domicile in Romania to settle abroad (definitive emigration), by the locality they left. Temporary emigration, by far the larger flow, is not in it. Read from TEMPO-Online (matrix POP309E) one county at a time.": "Persoanele care au renunțat la domiciliul din România pentru a se stabili în străinătate (emigrare definitivă), după localitatea părăsită. Emigrarea temporară, de departe fluxul mai mare, nu e inclusă. Citit din TEMPO-Online (matricea POP309E), câte un județ odată.",
+  "People who settled in Romania from abroad and took a domicile here, by locality. Read from TEMPO-Online (matrix POP310E) one county at a time.": "Persoanele venite din străinătate care și-au stabilit domiciliul în România, pe localități. Citit din TEMPO-Online (matricea POP310E), câte un județ odată.",
+  "Live births by the mother's domicile (the mean of 2023–2025, INS POP201D). Per resident at the 2021 census (RPL2021), in the UAT that covers most of the hex. Blank where INS lists no figure for the UAT. Colours span the 2nd–98th percentile of hexes; values beyond are drawn at the end colours.": "Născuții vii după domiciliul mamei (media 2023–2025, INS POP201D). Raportat la locuitorii de la recensământul din 2021 (RPL2021), în UAT-ul care acoperă cea mai mare parte a hexagonului. Gol unde INS nu are o cifră pentru UAT. Culorile acoperă percentilele 2–98 ale hexagoanelor; valorile din afara lor sunt desenate cu culorile de la capete.",
+  "Live births minus deaths, both by domicile (the mean of 2023–2025, INS POP201D and POP206D). Below zero almost everywhere: Romania has more deaths than births. Per resident at the 2021 census (RPL2021), in the UAT that covers most of the hex. Blank where INS lists no figure for the UAT. Colours span the 2nd–98th percentile of hexes; values beyond are drawn at the end colours.": "Născuții vii minus decedații, ambii după domiciliu (media 2023–2025, INS POP201D și POP206D). Sub zero aproape peste tot: în România mor mai mulți oameni decât se nasc. Raportat la locuitorii de la recensământul din 2021 (RPL2021), în UAT-ul care acoperă cea mai mare parte a hexagonului. Gol unde INS nu are o cifră pentru UAT. Culorile acoperă percentilele 2–98 ale hexagoanelor; valorile din afara lor sunt desenate cu culorile de la capete.",
+  "Definitive immigrants minus definitive emigrants (the mean of 2023–2025, INS POP310E and POP309E): people who moved their legal domicile to or from abroad. Most Romanians abroad keep their domicile at home and are not in it, so this is the tip of emigration; the Living here lens shows the rest. Per resident at the 2021 census (RPL2021), in the UAT that covers most of the hex. Blank where INS lists no figure for the UAT. Colours span the 2nd–98th percentile of hexes; values beyond are drawn at the end colours.": "Imigranții definitivi minus emigranții definitivi (media 2023–2025, INS POP310E și POP309E): persoanele care și-au mutat domiciliul legal din sau în străinătate. Cei mai mulți români plecați își păstrează domiciliul acasă și nu apar aici, deci e doar vârful emigrării; lentila „Locuiesc aici” arată restul. Raportat la locuitorii de la recensământul din 2021 (RPL2021), în UAT-ul care acoperă cea mai mare parte a hexagonului. Gol unde INS nu are o cifră pentru UAT. Culorile acoperă percentilele 2–98 ale hexagoanelor; valorile din afara lor sunt desenate cu culorile de la capete.",
+  "Nights tourists spent in registered accommodation in 2025 (INS TUR105H, the twelve months added). Only places with ten beds or more report; a UAT without any is blank. Per resident at the 2021 census (RPL2021), in the UAT that covers most of the hex. Colours span the 2nd–98th percentile of hexes; values beyond are drawn at the end colours.": "Înnoptările turiștilor în structuri de primire înregistrate în 2025 (INS TUR105H, cele douăsprezece luni adunate). Raportează doar structurile de cel puțin zece locuri; un UAT fără niciuna e gol. Raportat la locuitorii de la recensământul din 2021 (RPL2021), în UAT-ul care acoperă cea mai mare parte a hexagonului. Culorile acoperă percentilele 2–98 ale hexagoanelor; valorile din afara lor sunt desenate cu culorile de la capete.",
+  "Living floor area of all homes at the end of 2025 (INS LOC103B). Empty homes count too, so places many have left look roomier than they live. Per resident at the 2021 census (RPL2021), in the UAT that covers most of the hex. Blank where INS lists no figure for the UAT. Colours span the 2nd–98th percentile of hexes; values beyond are drawn at the end colours.": "Suprafața locuibilă a tuturor locuințelor la sfârșitul lui 2025 (INS LOC103B). Se numără și locuințele goale, așa că locurile de unde au plecat mulți par mai spațioase decât trăiesc oamenii. Raportată la locuitorii de la recensământul din 2021 (RPL2021), în UAT-ul care acoperă cea mai mare parte a hexagonului. Gol unde INS nu are o cifră pentru UAT. Culorile acoperă percentilele 2–98 ale hexagoanelor; valorile din afara lor sunt desenate cu culorile de la capete.",
+  "Drinking water the public network delivered for household use in 2025 (INS GOS108A), per day. Blank where the UAT has no public water network: homes there rely on wells. Low values mean a network few homes are on yet. Per resident at the 2021 census (RPL2021), in the UAT that covers most of the hex. Colours span the 2nd–98th percentile of hexes; values beyond are drawn at the end colours.": "Apa potabilă livrată de rețeaua publică pentru uz casnic în 2025 (INS GOS108A), pe zi. Gol unde UAT-ul nu are rețea publică de apă: acolo casele folosesc fântâni. Valorile mici arată o rețea la care sunt racordate încă puține case. Raportată la locuitorii de la recensământul din 2021 (RPL2021), în UAT-ul care acoperă cea mai mare parte a hexagonului. Culorile acoperă percentilele 2–98 ale hexagoanelor; valorile din afara lor sunt desenate cu culorile de la capete.",
+  "Doctors in public, mixed and private units at the end of 2025 (INS SAN104B), counted where the unit is: county hospitals make towns high, and a commune with no practice is blank. Per resident at the 2021 census (RPL2021), in the UAT that covers most of the hex. Colours span the 2nd–98th percentile of hexes; values beyond are drawn at the end colours.": "Medicii din unități publice, mixte și private la sfârșitul lui 2025 (INS SAN104B), numărați unde e unitatea: spitalele județene ridică orașele, iar o comună fără cabinet e goală. Raportat la locuitorii de la recensământul din 2021 (RPL2021), în UAT-ul care acoperă cea mai mare parte a hexagonului. Culorile acoperă percentilele 2–98 ale hexagoanelor; valorile din afara lor sunt desenate cu culorile de la capete.",
+  "The 20 class-A historical monuments (national and universal value, in the Ministry of Culture's List of Historical Monuments) with pages in the most Wikipedia editions and other Wikimedia sites: a measure of fame abroad, not of value. World Heritage sites are left out (drawn above), and so is a monument in a hex that already holds a wonder; at most 2 per UAT. Skipped by those limits: Arcul de Triumf din București, Marea Moschee din Constanța, Parcul Herăstrău, Catedrala Patriarhală din București, Muzeul Țăranului Român, Biserica Stavropoleos, Palatul C.E.C., Calea Victoriei, Catedrala Încoronării din Alba Iulia, Muzeul Național al Satului „Dimitrie Gusti”.": "Cele 20 de monumente istorice de clasă A (valoare națională și universală, din Lista monumentelor istorice a Ministerului Culturii) cu pagini în cele mai multe ediții Wikipedia și alte site-uri Wikimedia: o măsură a faimei în străinătate, nu a valorii. Siturile UNESCO sunt lăsate deoparte (apar mai sus), la fel un monument dintr-un hexagon care are deja un obiectiv; cel mult 2 într-un UAT. Lăsate deoparte din cauza acestor limite: Arcul de Triumf din București, Marea Moschee din Constanța, Parcul Herăstrău, Catedrala Patriarhală din București, Muzeul Țăranului Român, Biserica Stavropoleos, Palatul C.E.C., Calea Victoriei, Catedrala Încoronării din Alba Iulia, Muzeul Național al Satului „Dimitrie Gusti”.",
+  "Wonders follow published lists, none picked by hand: UNESCO's World Heritage List, Romania's 13 national parks and the class-A historical monuments with pages in the most Wikipedia editions (fame abroad, not value). No visitor counts by park or monument are published.": "Minunile urmează liste publicate, niciuna nu e aleasă de mână: Lista Patrimoniului Mondial UNESCO, cele 13 parcuri naționale ale României și monumentele istorice de clasă A cu pagini în cele mai multe ediții Wikipedia (faimă în străinătate, nu valoare). Nu se publică numărul de vizitatori pe parc sau monument.",
+  "Romania's World Heritage, national parks and great monuments, and the earthquakes of Vrancea.": "Patrimoniul mondial, parcurile naționale și marile monumente ale României, și cutremurele din Vrancea.",
+  "Hover a wonder to find it on the map; click to fly there. The 11 Romanian properties on UNESCO's World Heritage List, the 13 national parks and 20 class-A historical monuments, one point each.": "Treci peste o minune ca s-o găsești pe hartă; clic ca să zbori acolo. Cele 11 bunuri românești de pe Lista Patrimoniului Mondial UNESCO, cele 13 parcuri naționale și 20 de monumente istorice de clasă A, câte un punct.",
+  "Roads and rail are OpenStreetMap's: motorways, national roads and main and branch railways, snapped to the hexes. Smaller roads are left out, and OpenStreetMap is as current as its volunteers.": "Drumurile și căile ferate sunt din OpenStreetMap: autostrăzile, drumurile naționale și liniile de cale ferată principale și secundare, așezate pe hexagoane. Drumurile mai mici sunt lăsate deoparte, iar OpenStreetMap e la zi cât îl țin la zi voluntarii."
  },
  "patterns": [
   [
    "^((?:\\p{RI}\\p{RI}|🌍|🌏|🌐|⚡|🚆|🏴\\S*) .+)$",
    "$1"
+  ],
+  [
+   "^([−+\\-]?(?:[€$]\\s?)?\\d[\\d,.]*(?:\\s?[KMBT])?%?) births a year per 1,000 residents$",
+   "$1 nașteri pe an la 1.000 de locuitori"
+  ],
+  [
+   "^([−+\\-]?(?:[€$]\\s?)?\\d[\\d,.]*(?:\\s?[KMBT])?%?) births − deaths a year per 1,000 residents$",
+   "$1 nașteri − decese pe an la 1.000 de locuitori"
+  ],
+  [
+   "^([−+\\-]?(?:[€$]\\s?)?\\d[\\d,.]*(?:\\s?[KMBT])?%?) immigrants − emigrants a year per 1,000 residents$",
+   "$1 imigranți − emigranți pe an la 1.000 de locuitori"
+  ],
+  [
+   "^([−+\\-]?(?:[€$]\\s?)?\\d[\\d,.]*(?:\\s?[KMBT])?%?) doctors per 1,000 residents$",
+   "$1 medici la 1.000 de locuitori"
+  ],
+  [
+   "^([−+\\-]?(?:[€$]\\s?)?\\d[\\d,.]*(?:\\s?[KMBT])?%?) tourist nights per resident$",
+   "$1 înnoptări turistice pe locuitor"
+  ],
+  [
+   "^([−+\\-]?(?:[€$]\\s?)?\\d[\\d,.]*(?:\\s?[KMBT])?%?) m² per resident$",
+   "$1 m² pe locuitor"
+  ],
+  [
+   "^([−+\\-]?(?:[€$]\\s?)?\\d[\\d,.]*(?:\\s?[KMBT])?%?) litres a day per resident$",
+   "$1 litri pe zi de locuitor"
+  ],
+  [
+   "^([−+\\-]?(?:[€$]\\s?)?\\d[\\d,.]*(?:\\s?[KMBT])?%?) Wikipedia editions$",
+   "$1 ediții Wikipedia"
+  ],
+  [
+   "^([−+\\-]?(?:[€$]\\s?)?\\d[\\d,.]*(?:\\s?[KMBT])?%?) park units$",
+   "$1 parcuri"
+  ],
+  [
+   "^([−+\\-]?(?:[€$]\\s?)?\\d[\\d,.]*(?:\\s?[KMBT])?%?) landmarks$",
+   "$1 monumente"
   ],
   [
    "^Open (.+) \\(([−+\\-]?(?:[€$]\\s?)?\\d[\\d,.]*(?:\\s?[KMBT])?%?)\\)$",
