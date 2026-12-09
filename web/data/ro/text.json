@@ -1,0 +1,24 @@
+{
+  "advisor.people.sources": [
+    "wikidata_uat",
+    "ins_pop107d",
+    "gisco_lau"
+  ],
+  "advisor.culture.sources": [
+    "wikidata_uat"
+  ],
+  "advisor.culture.disaster_sources": [
+    "wikidata_uat"
+  ],
+  "advisor.culture.caveats": [
+    "Wonders, faith and hazards are not built yet for Romania."
+  ],
+  "advisor.commerce.caveats": [
+    "Ports, airports, roads, rail and freight are not built yet for Romania."
+  ],
+  "advisor.explorer.caveats": [
+    "Population is the resident population at the 2021 census (RPL2021, 1 December 2021), taken from Wikidata's copy of the INS figures; the national sum differs from INS's published total by a few hundred people and one UAT (Grințieș) has no figure yet. Both will be fixed when INS's own UAT file is in the pipeline.",
+    "Change is the population by domicile (INS POP107D), 1 January 2021 to {year}: it counts people at their identity-card address, including many who live abroad.",
+    "Land shares are from the Sentinel-2 land-cover map sampled 19 times per hex; 752 small UATs own no hex of their own and have no land share."
+  ]
+}

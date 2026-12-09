@@ -1,0 +1,810 @@
+"""Build the Romania edition (web/data/ro/) from public data.
+
+M1: the hex world (județe, UATs, relief, water, land cover, rivers), the population of the nation, the counties
+(județe) and the towns, the UAT explorer table and the first lenses. docs/ROMANIA.md gives every source and rule.
+A figure that is not published is null ("no data"), never zero.
+
+Joins are by code only, never by name: SIRUTA for UATs (GISCO's LAU id is "RO_<SIRUTA>"), NUTS for counties.
+Every UAT's county is computed twice (its polygon inside a NUTS 3 polygon, and Wikidata's "located in" county) and
+the build stops if the two disagree.
+
+    uv run --group build python -m pipeline.romania [--radius KM] [--force]
+"""
+
+from __future__ import annotations
+
+import argparse
+import csv
+import hashlib
+import json
+import math
+import sqlite3
+import statistics
+import unicodedata
+import urllib.parse
+from collections import Counter, defaultdict
+from datetime import UTC, datetime
+
+import numpy as np
+import shapely
+from PIL import Image
+from pyproj import Transformer
+from shapely.geometry import shape
+from shapely.ops import unary_union
+
+from . import romania_tempo as tempo
+from .build.lenses import DOMAIN_NOTE, percentile_domain
+from .build.world import (
+    COAST,
+    COAST_DEPTH_M,
+    COVER,
+    HILLS,
+    LAKE,
+    LAND,
+    MOUNTAINS,
+    OCEAN,
+    RELIEF_TABLE,
+    URBAN_MIN_PCT,
+    WATER_TABLE,
+    classify_relief,
+    clip_polyline,
+    is_valley_floor,
+)
+from .core.fetch import download, manifest_path, read_manifest
+from .core.hexgrid import HexGrid
+from .core.paths import RAW, WEB
+from .core.store import atomic_write_text
+
+SOURCE_ID = "romania"
+SOURCE_DIR = RAW / SOURCE_ID
+OUT = WEB / "data" / "ro"
+
+RADIUS = 5  # km: a hex of ~65 km², about one UAT (mean 75 km²)
+MARGIN = 60  # km of sea or neighbouring land around the outermost UAT
+BBOX = (19.3, 43.0, 30.7, 48.9)  # lon/lat window for relief and land cover: the whole hex grid, margin included
+LAEA = "+proj=laea +lat_0=46 +lon_0=25 +datum=WGS84 +units=m"
+TO_MAP = Transformer.from_crs(4326, LAEA, always_xy=True)
+FROM_MAP = Transformer.from_crs(LAEA, 4326, always_xy=True)
+EARTH = "https://raw.githubusercontent.com/nvkelso/natural-earth-vector/v5.1.2/geojson"
+GISCO = "https://gisco-services.ec.europa.eu/distribution/v2"
+INS = "Institutul Național de Statistică (INS)"
+CENSUS_DAY = "2021-12-01"  # RPL2021 reference moment
+CENSUS_TOTAL = 19_053_815  # RPL2021 resident population of Romania (INS, definitive results)
+GROWTH_START = 2021
+NEIGHBOURS = ("HUN", "SRB", "BGR", "UKR", "MDA")
+UAT_TYPES = {"Q640364": "municipiu", "Q16858213": "oraș", "Q659103": "comună"}
+# Forest is one class in the Sentinel-2 map; Romania's forests change with height (oak and beech below, beech-fir
+# mixes in the middle, spruce above), so a forest hex takes a type from its mean elevation.
+FOREST_MIXED_M, FOREST_CONIFER_M = 800, 1200
+
+# Counties by NUTS 3 code: (vehicle-plate abbreviation, name). The name must match GISCO's NUTS name once cedillas
+# are read as commas (ş→ș, ţ→ț); the build checks it.
+JUDETE = {
+    "RO111": ("BH", "Bihor"), "RO112": ("BN", "Bistrița-Năsăud"), "RO113": ("CJ", "Cluj"),
+    "RO114": ("MM", "Maramureș"), "RO115": ("SM", "Satu Mare"), "RO116": ("SJ", "Sălaj"),
+    "RO121": ("AB", "Alba"), "RO122": ("BV", "Brașov"), "RO123": ("CV", "Covasna"), "RO124": ("HR", "Harghita"),
+    "RO125": ("MS", "Mureș"), "RO126": ("SB", "Sibiu"),
+    "RO211": ("BC", "Bacău"), "RO212": ("BT", "Botoșani"), "RO213": ("IS", "Iași"), "RO214": ("NT", "Neamț"),
+    "RO215": ("SV", "Suceava"), "RO216": ("VS", "Vaslui"),
+    "RO221": ("BR", "Brăila"), "RO222": ("BZ", "Buzău"), "RO223": ("CT", "Constanța"), "RO224": ("GL", "Galați"),
+    "RO225": ("TL", "Tulcea"), "RO226": ("VN", "Vrancea"),
+    "RO311": ("AG", "Argeș"), "RO312": ("CL", "Călărași"), "RO313": ("DB", "Dâmbovița"), "RO314": ("GR", "Giurgiu"),
+    "RO315": ("IL", "Ialomița"), "RO316": ("PH", "Prahova"), "RO317": ("TR", "Teleorman"),
+    "RO321": ("B", "București"), "RO322": ("IF", "Ilfov"),
+    "RO411": ("DJ", "Dolj"), "RO412": ("GJ", "Gorj"), "RO413": ("MH", "Mehedinți"), "RO414": ("OT", "Olt"),
+    "RO415": ("VL", "Vâlcea"),
+    "RO421": ("AR", "Arad"), "RO422": ("CS", "Caraș-Severin"), "RO423": ("HD", "Hunedoara"), "RO424": ("TM", "Timiș"),
+}
+
+INPUTS = {}
+
+
+def source(key, title, publisher, homepage, license, vintage, used_for, description, files):
+    INPUTS[key] = ({"id": key, "title": title, "publisher": publisher, "homepage": homepage, "license": license,
+                    "description": description, "used_for": used_for, "vintage": vintage}, files)
+
+
+def sparql(query: str) -> str:
+    return "https://query.wikidata.org/sparql?" + urllib.parse.urlencode({"query": " ".join(query.split())})
+
+
+WD_UAT = sparql("""SELECT ?item ?siruta ?label ?type ?county ?countyLabel ?coord WHERE {
+  VALUES ?type { wd:Q659103 wd:Q16858213 wd:Q640364 }
+  ?item wdt:P31 ?type; wdt:P843 ?siruta.
+  OPTIONAL { ?item wdt:P131 ?county. ?county wdt:P31 wd:Q1776764. }
+  OPTIONAL { ?item wdt:P625 ?coord }
+  ?item rdfs:label ?label FILTER(lang(?label)="ro")
+  OPTIONAL { ?county rdfs:label ?countyLabel FILTER(lang(?countyLabel)="ro") } }""")
+WD_POP = sparql("""SELECT ?siruta ?pop ?time WHERE {
+  ?item wdt:P843 ?siruta; p:P1082 ?st. ?st ps:P1082 ?pop; pq:P585 ?time.
+  FILTER("2021-01-01"^^xsd:dateTime <= ?time && ?time < "2022-01-01"^^xsd:dateTime) }""")
+
+source("gisco_lau", "Local Administrative Units (LAU) 2024, 1:1 million", "Eurostat GISCO",
+       "https://ec.europa.eu/eurostat/web/gisco/geodata/statistical-units/local-administrative-units",
+       "© EuroGeographics for the administrative boundaries; Eurostat re-use policy (attribution)", "LAU 2024",
+       ["UAT of every hex", "UAT area"],
+       "Boundaries of Romania's 3,181 UATs (municipii, orașe, comune). GISCO's id is RO_ followed by the SIRUTA code, "
+       "the join key to every INS table. Its POP_2024 column is the population by domicile and is not used.", {
+           "lau_2024.gpkg": f"{GISCO}/lau/gpkg/LAU_RG_01M_2024_4326.gpkg"})
+source("gisco_nuts", "NUTS 2024 regions, 1:1 million", "Eurostat GISCO",
+       "https://ec.europa.eu/eurostat/web/gisco/geodata/statistical-units/territorial-units-statistics",
+       "© EuroGeographics for the administrative boundaries; Eurostat re-use policy (attribution)", "NUTS 2024",
+       ["County (județ) of every UAT", "Development regions"],
+       "The 41 counties and Bucharest (NUTS 3) and the 8 development regions (NUTS 2).", {
+           "nuts3_2024.geojson": f"{GISCO}/nuts/geojson/NUTS_RG_01M_2024_4326_LEVL_3.geojson",
+           "nuts2_2024.geojson": f"{GISCO}/nuts/geojson/NUTS_RG_01M_2024_4326_LEVL_2.geojson"})
+source("wikidata_uat", "Wikidata: Romanian UATs and their 2021 census population", "Wikidata contributors",
+       "https://www.wikidata.org/wiki/Property:P843", "CC0", "Query result at build time",
+       ["UAT names with diacritics, types (municipiu, oraș, comună) and seats", "County cross-check",
+        "Resident population at the 2021 census (provisional source)"],
+       "Every item with a SIRUTA code (P843) that is a commune, town or municipality of Romania; its Romanian label, "
+       "county (P131) and coordinates (P625), and its population (P1082) dated 1 December 2021, the RPL2021 census "
+       "moment. The census figures are INS's, copied into Wikidata; the build checks their sum against INS's national "
+       "total and will switch to INS's own UAT file when it is in the pipeline.", {
+           "wd_uat.csv": WD_UAT, "wd_pop2021.csv": WD_POP})
+source("ins_pop107d", "POP107D: population by domicile on 1 January, by county and locality", INS,
+       tempo.source_url("POP107D"), "INS open data (attribution)", "1 January 2021, 2022 and 2026",
+       ["Population change 2021–2026", "Residents ÷ domicile lens"],
+       "People with their legal domicile (address in the identity card) in each UAT on 1 January. It counts people "
+       "who live abroad or elsewhere in Romania, so it is higher than the resident population. Read from TEMPO-Online "
+       "(matrix POP107D) one county at a time.", {})
+source("etopo", "ETOPO1 Global Relief Model", "NOAA National Centers for Environmental Information (via ERDDAP)",
+       "https://www.ncei.noaa.gov/products/etopo-global-relief-model", "Public domain", "ETOPO1, 1 arc-minute",
+       ["Elevation, relief and Black Sea depth"], "Elevations and depths from ETOPO1 at every arc-minute.", {
+           "relief.csv": "https://coastwatch.pfeg.noaa.gov/erddap/griddap/etopo180.csv?altitude"
+                         f"%5B({BBOX[1]}):1:({BBOX[3]})%5D%5B({BBOX[0]}):1:({BBOX[2]})%5D"})
+source("esri_cover", "Sentinel-2 10m Land Use/Land Cover", "Impact Observatory, Microsoft and Esri",
+       "https://livingatlas.arcgis.com/landcover/", "CC BY 4.0", "Latest annual map",
+       ["Terrain colours and symbols", "Forest, farmland and built-up shares"],
+       "The annual 10 m land-cover map, exported as one ~250 m image and grouped into the renderer's terrain classes. "
+       f"Forest is one class there; a forest hex is drawn deciduous below {FOREST_MIXED_M} m mean elevation, mixed up "
+       f"to {FOREST_CONIFER_M} m and conifer above (a rule of thumb for the Carpathians, not a measurement).", {
+           "landcover.png": "https://ic.imagery1.arcgis.com/arcgis/rest/services/Sentinel2_10m_LandCover/ImageServer/"
+                            f"exportImage?bbox={','.join(map(str, BBOX))}&bboxSR=4326&imageSR=4326&size=4000,2070"
+                            "&format=png&f=image"})
+source("natural_earth", "Natural Earth v5.1.2", "Natural Earth", "https://www.naturalearthdata.com/", "Public domain",
+       "v5.1.2", ["Neighbouring land, lakes and rivers"],
+       "Neighbouring countries, lakes and rivers (with the European supplement for smaller rivers).", {
+           f"{layer}.json": f"{EARTH}/ne_10m_{layer}.geojson"
+           for layer in ("admin_0_countries", "lakes", "rivers_lake_centerlines", "rivers_europe")})
+
+# Esri land-cover colours (from the service's legend) -> world.json cover ids; 12 marks water, 0 no data.
+# Trees map to 1 here and are split by elevation later.
+PALETTE = {
+    (26, 91, 171): 12, (53, 130, 33): 1, (135, 209, 158): 8, (255, 219, 92): 7, (237, 2, 42): 9,
+    (237, 233, 228): 10, (242, 250, 255): 11, (239, 207, 168): 5,
+}
+
+
+def fold(text: str) -> str:
+    """Comma-below letters for the old cedilla forms, so names compare across publishers."""
+    return unicodedata.normalize("NFC", text).translate(str.maketrans("şŞţŢ", "șȘțȚ")).strip()
+
+
+def features(name):
+    return json.loads((SOURCE_DIR / name).read_text(encoding="utf8"))["features"]
+
+
+def write(name, data):
+    atomic_write_text(OUT / f"{name}.json", json.dumps(data, ensure_ascii=False, separators=(",", ":"), allow_nan=False))
+
+
+def classify_points(geometries, xs, ys):
+    result = np.full(len(xs), -1)
+    point, geom = shapely.STRtree(geometries).query(shapely.points(xs, ys), predicate="intersects")
+    result[point[::-1]] = geom[::-1]
+    return result
+
+
+def plurality(values):
+    return Counter(values).most_common(1)[0][0]
+
+
+class MapProjection:
+    """lon/lat -> map km (origin top-left, y down), as the other editions."""
+
+    def __init__(self, west, north):
+        self.west, self.north = west, north
+
+    def __call__(self, lon, lat):
+        x, y = TO_MAP.transform(lon, lat)
+        return (np.asarray(x) - self.west) / 1000, (self.north - np.asarray(y)) / 1000
+
+    def unshift(self, x, y):
+        return self.west + np.asarray(x) * 1000, self.north - np.asarray(y) * 1000
+
+
+def project(geometry):
+    return shapely.transform(geometry, lambda c: np.column_stack(TO_MAP.transform(c[:, 0], c[:, 1])))
+
+
+def gpkg_geometry(blob: bytes):
+    """A GeoPackage geometry blob: an 8-byte header, an optional envelope, then WKB."""
+    envelope = (0, 32, 48, 48, 64)[(blob[3] >> 1) & 7]
+    return shapely.from_wkb(blob[8 + envelope:])
+
+
+# ---------------------------------------------------------------------------------------------------------------- UATs
+
+def load_uats():
+    """The 3,181 UATs: props (siruta, name, type, county NUTS id, seat lon/lat) and projected shapes, sorted by
+    SIRUTA. Stops if GISCO and Wikidata disagree on the list of UATs or on any UAT's county."""
+    con = sqlite3.connect(SOURCE_DIR / "lau_2024.gpkg")
+    table = con.execute("select table_name from gpkg_contents").fetchone()[0]
+    rows = con.execute(f"select GISCO_ID, LAU_NAME, AREA_KM2, geom from '{table}' where CNTR_CODE = 'RO'").fetchall()
+    con.close()
+    wd = {}
+    with (SOURCE_DIR / "wd_uat.csv").open(encoding="utf8") as f:
+        for r in csv.DictReader(f):
+            if r["siruta"]:
+                wd.setdefault(r["siruta"], r)
+                if r["coord"] and not wd[r["siruta"]]["coord"]:
+                    wd[r["siruta"]] = r
+    nuts = [f for f in features("nuts3_2024.geojson") if f["properties"]["CNTR_CODE"] == "RO"]
+    nuts_names = {f["properties"]["NUTS_ID"]: fold(f["properties"]["NUTS_NAME"]) for f in nuts}
+    wrong = {k: (v, JUDETE.get(k)) for k, v in nuts_names.items() if k not in JUDETE or JUDETE[k][1] != v}
+    if wrong or len(nuts_names) != len(JUDETE):
+        raise ValueError(f"NUTS 3 counties differ from JUDETE: {wrong}")
+    nuts_ids = [f["properties"]["NUTS_ID"] for f in nuts]
+    nuts_shapes = [shape(f["geometry"]) for f in nuts]
+    by_name = {name: code for code, (_, name) in JUDETE.items()}
+
+    props, shapes, problems = [], [], []
+    for gid, gisco_name, area, blob in sorted(rows, key=lambda r: int(r[0][3:])):
+        siruta = gid[3:]
+        geom = gpkg_geometry(blob).buffer(0)
+        point = geom.representative_point()
+        inside = [nuts_ids[j] for j, s in enumerate(nuts_shapes) if s.covers(point)]
+        w = wd.get(siruta)
+        if w is None:
+            problems.append(f"{siruta} {gisco_name}: not in Wikidata")
+            continue
+        wd_county = by_name.get(fold(w["countyLabel"]).removeprefix("Județul ").strip())
+        if fold(w["countyLabel"]) == "București" or w["label"] == "București":
+            wd_county = "RO321"
+        if len(inside) != 1 or inside[0] != wd_county:
+            problems.append(f"{siruta} {w['label']}: polygon in {inside}, Wikidata says {w['countyLabel']}")
+            continue
+        lon = lat = None
+        if w["coord"].startswith("Point("):
+            lon, lat = map(float, w["coord"][6:-1].split())
+        props.append({"siruta": siruta, "name": fold(w["label"]), "type": UAT_TYPES[w["type"].rsplit("/", 1)[1]],
+                      "nuts": inside[0], "area_km2": float(area), "seat": (lon, lat)})
+        shapes.append(project(geom))
+    if problems:
+        raise ValueError("UAT cross-checks failed:\n  " + "\n  ".join(problems[:40]))
+    return props, shapes
+
+
+def census_population(props):
+    """{siruta: residents at RPL2021} from Wikidata's copy of the INS census figures, and a list of notes. A UAT
+    without a figure is null. The national sum is compared with INS's published total."""
+    found = defaultdict(set)
+    with (SOURCE_DIR / "wd_pop2021.csv").open(encoding="utf8") as f:
+        for r in csv.DictReader(f):
+            if r["time"].startswith(CENSUS_DAY):
+                found[r["siruta"]].add(round(float(r["pop"])))
+    pop, notes = {}, []
+    for p in props:
+        values = found.get(p["siruta"])
+        if not values:
+            pop[p["siruta"]] = None
+            notes.append(f"no census figure for {p['name']} ({p['siruta']})")
+        elif len(values) > 1:
+            pop[p["siruta"]] = None
+            notes.append(f"conflicting census figures for {p['name']}: {sorted(values)}")
+        else:
+            pop[p["siruta"]] = values.pop()
+    total = sum(v for v in pop.values() if v)
+    notes.append(f"sum of UAT census figures {total:,} vs INS national total {CENSUS_TOTAL:,} "
+                 f"({total - CENSUS_TOTAL:+,})")
+    return pop, notes
+
+
+def estimate_missing_census(props, uat_state, series):
+    """A UAT with no census figure gets ≈ its 1 January 2022 domicile population × the resident ÷ domicile ratio of
+    the rest of its county, so county and national totals are not lost to one gap. Returns the SIRUTA codes estimated;
+    the figure is marked as an estimate wherever it is shown."""
+    estimated = []
+    for i, p in enumerate(props):
+        s = series[p["siruta"]]
+        if s["census"] is None and s.get(2022):
+            peers = [series[q["siruta"]] for j, q in enumerate(props)
+                     if uat_state[j] == uat_state[i] and series[q["siruta"]]["census"] and series[q["siruta"]].get(2022)]
+            ratio = sum(x["census"] for x in peers) / sum(x[2022] for x in peers)
+            s["census"] = round(s[2022] * ratio)
+            s["estimated"] = True
+            estimated.append(p["siruta"])
+    return estimated
+
+
+def domicile_population(years):
+    """{siruta: {year: people by domicile on 1 January}} from TEMPO POP107D."""
+    out = defaultdict(dict)
+    for r in tempo.locality_table("POP107D", years=years):
+        if r["value"] is not None:
+            out[r["siruta"]][r["year"]] = round(r["value"])
+    return out
+
+
+# --------------------------------------------------------------------------------------------------------------- world
+
+def sample_cover(lon, lat):
+    with Image.open(SOURCE_DIR / "landcover.png") as image:
+        pixels = np.asarray(image.convert("RGB"))
+    encoded = np.zeros(pixels.shape[:2], dtype=np.int8)
+    for rgb, cover in PALETTE.items():
+        encoded[(pixels == rgb).all(axis=2)] = cover
+    west, south, east, north = BBOX
+    cols = np.floor((lon - west) * encoded.shape[1] / (east - west)).astype(int)
+    rows = np.floor((north - lat) * encoded.shape[0] / (north - south)).astype(int)
+    valid = (cols >= 0) & (cols < encoded.shape[1]) & (rows >= 0) & (rows < encoded.shape[0])
+    samples = np.zeros(len(lon), dtype=np.int8)
+    samples[valid] = encoded[rows[valid], cols[valid]]
+    return samples
+
+
+def sample_elevation(grid, xy):
+    rows = np.loadtxt(SOURCE_DIR / "relief.csv", delimiter=",", skiprows=2)
+    xs, ys = xy(rows[:, 1], rows[:, 0])
+    samples = defaultdict(list)
+    for x, y, alt in zip(xs, ys, rows[:, 2]):
+        cell = grid.cell_at(x, y)
+        if cell >= 0 and math.isfinite(alt):
+            samples[cell].append(int(alt))
+    return samples
+
+
+def hex_offsets(radius, rings):
+    """Sample offsets on a triangular lattice inside a pointy-top hex: 1, 7, 19… points for rings 0, 1, 2…"""
+    step = radius * 0.85 / max(rings, 1)
+    pts = []
+    for q in range(-rings, rings + 1):
+        for r in range(max(-rings, -q - rings), min(rings, -q + rings) + 1):
+            pts.append((step * (q + r / 2), step * r * math.sqrt(3) / 2))
+    return np.asarray(pts)
+
+
+def figures(series, year):
+    """The economic shape every area shares (DATA_CONTRACTS.md); only population and growth are known so far."""
+    people = series.get("census")
+    start, end = series.get(GROWTH_START), series.get(year)
+    return {"population": people,
+            "growth": round(end / start - 1, 4) if end and start else None,
+            "growth_years": [GROWTH_START, year], "employed": None, "jobs": None, "median_income": None,
+            "median_rent": None, "home_value": None, "unemployment": None, "unemployment_year": None,
+            "rent_burden": None, "gdp": None, "gdp_year": None, "gdp_population": None,
+            "yields": {k: None for k in ("food", "production", "gold", "science", "culture")}}
+
+
+def build(radius):
+    props, shapes = load_uats()
+    print(f"{len(props)} UATs checked against NUTS 3 and Wikidata", flush=True)
+    sirutas = [p["siruta"] for p in props]
+    state_codes = list(JUDETE)
+    uat_state = [state_codes.index(p["nuts"]) for p in props]
+    state_shapes = [unary_union([s for s, j in zip(shapes, uat_state) if j == i]) for i in range(len(state_codes))]
+
+    west, south, east, north = np.asarray(shapely.total_bounds(shapes)) / 1000
+    xy = MapProjection((west - MARGIN) * 1000, (north + MARGIN) * 1000)
+    width, height = east - west + 2 * MARGIN, north - south + 2 * MARGIN
+    grid = HexGrid.covering(width, height, radius)
+    cx, cy = np.asarray([grid.center(*grid.col_row(i)) for i in range(grid.size)]).T
+    bearings = np.radians(np.arange(6) * 60 - 30)
+    dx = np.r_[0, np.cos(bearings) * radius * 0.6]
+    dy = np.r_[0, np.sin(bearings) * radius * 0.6]
+    xs, ys = xy.unshift((cx[:, None] + dx).ravel(), (cy[:, None] + dy).ravel())
+
+    print(f"Sampling {grid.size} hexes at {radius} km…", flush=True)
+    sampled_states = classify_points(state_shapes, xs, ys)
+    sampled_uats = classify_points(shapes, xs, ys)
+    window = shapely.box(*BBOX)
+    neighbours = [project(shape(f["geometry"]).intersection(window)) for f in features("admin_0_countries.json")
+                  if f["properties"]["ADM0_A3"] in NEIGHBOURS]
+    lakes = [project(shape(f["geometry"])) for f in features("lakes.json") if shape(f["geometry"]).intersects(window)]
+    foreign = classify_points(neighbours, xs, ys) >= 0
+    lake = classify_points(lakes, xs, ys) >= 0 if lakes else np.zeros(len(xs), bool)
+
+    # Land cover on a denser lattice (19 points a hex) than ownership (7).
+    off = hex_offsets(radius, 2)
+    cxs, cys = xy.unshift((cx[:, None] + off[:, 0]).ravel(), (cy[:, None] + off[:, 1]).ravel())
+    clon, clat = FROM_MAP.transform(cxs, cys)
+    cover_samples = sample_cover(np.asarray(clon), np.asarray(clat)).reshape(grid.size, len(off))
+    own_lon, own_lat = FROM_MAP.transform(xs, ys)
+    water_samples = sample_cover(np.asarray(own_lon), np.asarray(own_lat)) == 12
+
+    kinds = np.where(sampled_states >= 0, sampled_states, np.where(foreign, -2, -1))
+    kinds[lake | (water_samples & (sampled_states >= 0))] = -3
+    elevation = sample_elevation(grid, xy)
+    metrics = defaultdict(list)
+    owners, county = [], []
+    pct = {k: [] for k in ("forest", "crop", "pasture", "grass", "shrub", "wetland", "developed")}
+    for i, points in enumerate(kinds.reshape(-1, 7)):
+        votes = Counter(points.tolist())
+        land = sum(n for k, n in votes.items() if k >= 0 or k == -2)
+        owner = plurality([k for k in points if k >= 0 or k == -2]) if land >= 4 or points[0] >= 0 else -1
+        owners.append(int(owner))
+        uu = sampled_uats[i * 7:i * 7 + 7]
+        valid = [int(j) for j in uu if j >= 0 and owner >= 0 and uat_state[j] == owner]
+        county.append(plurality(valid) if valid else -1)
+        samples = elevation[i]
+        height_m = 0
+        if owner != -1:
+            values = [v for v in samples if v >= -100]
+            height_m = statistics.mean(values) if values else 0
+            relief = classify_relief(max(height_m, 0), statistics.pstdev(values) if values else 0)
+            if relief in (HILLS, MOUNTAINS) and is_valley_floor(values):
+                relief -= 1
+            metrics["elev"].append(round(height_m))
+            metrics["elev_max"].append(max(0, max(values, default=0)))
+            metrics["relief"].append(relief)
+            metrics["water"].append(LAND)
+        else:
+            mean = statistics.mean(samples) if samples else None
+            lakeish = votes[-3] > 0 and ((mean is not None and mean > 0) or votes[-3] > votes[-1]
+                                         or (votes[-3] == votes[-1] and points[0] == -3))
+            below = [v for v in samples if v < 0]
+            metrics["elev"].append(-2000 if mean is None else round(statistics.mean(below)) if below and not lakeish
+                                   else min(round(mean), 0))
+            metrics["elev_max"].append(0)
+            metrics["relief"].append(0)
+            metrics["water"].append(LAKE if lakeish else OCEAN)
+        cover = [int(v) for v in cover_samples[i] if 0 < v < 12] if owner >= 0 else []
+        group = Counter(cover)
+        shares = {k: (group[c] / len(cover) if cover else 0) for k, c in
+                  (("forest", 1), ("crop", 7), ("grass", 5), ("wetland", 8), ("developed", 9))}
+        for key in pct:
+            pct[key].append(round(100 * shares.get(key, 0)))
+        if not cover:
+            metrics["cover"].append(0)
+        elif pct["developed"][-1] >= URBAN_MIN_PCT:
+            metrics["cover"].append(9)
+        else:
+            c = plurality(cover)
+            if c == 1:
+                c = 1 if height_m < FOREST_MIXED_M else 3 if height_m < FOREST_CONIFER_M else 2
+            metrics["cover"].append(c)
+    water = metrics["water"]
+    for i in range(grid.size):
+        if water[i] == OCEAN:
+            near_land = any(water[j] == LAND for j in grid.neighbours(i))
+            water[i] = COAST if near_land or metrics["elev"][i] > COAST_DEPTH_M else OCEAN
+
+    rivers = []
+    for name in ("rivers_lake_centerlines.json", "rivers_europe.json"):
+        for f in features(name):
+            geom = f["geometry"]
+            parts = [geom["coordinates"]] if geom["type"] == "LineString" else geom["coordinates"]
+            for line in parts:
+                if not any(BBOX[0] <= x <= BBOX[2] and BBOX[1] <= y <= BBOX[3] for x, y, *_ in line):
+                    continue
+                px, py = xy(*zip(*(p[:2] for p in line)))
+                for piece in clip_polyline(list(zip(px.tolist(), py.tolist())), width, height):
+                    rivers.append({"name": f["properties"].get("name"), "rank": f["properties"]["scalerank"],
+                                   "pts": [round(v, 1) for point in piece for v in point]})
+
+    # ------------------------------------------------------------------------------------------------- population
+    census, census_notes = census_population(props)
+    years = [GROWTH_START, 2022, LATEST_DOMICILE]
+    domicile = domicile_population(years)
+    missing = [s for s in sirutas if s not in domicile]
+    if missing:
+        raise ValueError(f"UATs missing from POP107D: {missing[:20]}")
+    series = {s: {"census": census[s], **domicile[s]} for s in sirutas}
+    estimated = estimate_missing_census(props, uat_state, series)
+    for s in estimated:
+        census_notes.append(f"estimated census figure for {s}: {series[s]['census']:,} (≈, from domicile)")
+
+    def total(members):
+        out = defaultdict(float)
+        for s in members:
+            for k, v in series[s].items():
+                if k == "estimated":
+                    continue
+                if v is None:
+                    out[k] = None if k == "census" else out[k]
+                elif out.get(k, 0) is not None:
+                    out[k] += v
+        return {k: (round(v) if v is not None else None) for k, v in out.items()}
+
+    year = LATEST_DOMICILE
+    states = [{"abbr": JUDETE[c][0], "name": JUDETE[c][1], "code": c} for c in state_codes]
+    counties = [{"geoid": p["siruta"], "name": p["name"], "state": JUDETE[p["nuts"]][0], "type": p["type"]}
+                for p in props]
+    state_members = [[s for s, j in zip(sirutas, uat_state) if j == i] for i in range(len(states))]
+    state_series = [total(m) for m in state_members]
+    national = total(sirutas)
+    state_data = [{**s, "fips": s["code"], **figures(state_series[i], year), "ranks": {}}
+                  for i, s in enumerate(states)]
+    land_of = defaultdict(list)
+    for cell, o in enumerate(owners):
+        if o >= 0 and metrics["cover"][cell] > 0:
+            land_of[o].append(cell)
+    for i, s in enumerate(state_data):
+        cells = land_of[i]
+        s["land"] = {k: round(sum(pct[k][c] for c in cells) / len(cells) / 100, 3) for k in pct} if cells else None
+        s["energy"] = None
+
+    places = city_sites(props, shapes, series, year, grid, xy, owners, county, uat_state, states)
+    add_ranks(state_data, places)
+    cover_table = [{"id": 0, "key": "none", "name": "No cover sample"}] + [
+        {"id": i, "key": key, "name": name, "color": color,
+         "rule": (f"Built-up is at least {URBAN_MIN_PCT}% of the hex's land samples." if i == 9 else
+                  f"Trees are the largest class; mean elevation below {FOREST_MIXED_M} m." if i == 1 else
+                  f"Trees are the largest class; mean elevation {FOREST_MIXED_M}–{FOREST_CONIFER_M} m." if i == 3 else
+                  f"Trees are the largest class; mean elevation above {FOREST_CONIFER_M} m." if i == 2 else
+                  "The largest class among the hex's 19 Sentinel-2 land-cover samples.")}
+        for i, key, name, color, _, _ in COVER if i not in (4, 6)
+    ]
+    water_table = [dict(t, rule=rule) for t, rule in zip(WATER_TABLE, (
+        "UAT boundaries or Natural Earth land sampled seven times per hex.",
+        "Black Sea averaging more than 200 m deep and not beside land.",
+        "Sea beside land, or averaging up to 200 m deep.",
+        "Inland water (lakes, the Danube Delta's open water) from Natural Earth and the land-cover map.",
+    ))]
+    write("world", dict(version=2, grid=grid.to_dict(), width=round(width, 1), height=round(height, 1), margin=MARGIN,
+                        owner=owners, county=county, **metrics, pct=pct, states=states, counties=counties,
+                        rivers=rivers, tables={"water": water_table, "relief": RELIEF_TABLE, "cover": cover_table}))
+    write("states", state_data)
+    write("cities", places)
+    write("nation", {
+        "country": "Romania", "year": year, "vintage": "RPL2021 census; INS population by domicile",
+        "population_vintage": f"RPL2021 resident population (1 Dec 2021); growth by domicile 1 Jan {GROWTH_START}–{year}",
+        "nation": {**figures(national, year)},
+        "yields": YIELDS, "industries": {}})
+    uat_cells = uat_hexes(grid, xy, shapes, county, props)
+    city_of = {p["siruta"]: c["id"] for c in places for p in props if p["siruta"] == c["id"]}
+    build_lenses(props, series, year, county, pct, owners)
+    write("counties", counties_table(props, series, year, county, uat_cells, city_of, pct))
+
+    land = sum(1 for o in owners if o >= 0)
+    empty = [s["abbr"] for i, s in enumerate(states) if i not in set(owners)]
+    no_hex = sum(1 for i in range(len(props)) if i not in set(county))
+    print("\n".join(census_notes))
+    print(f"Romania: {len(states)} counties, {len(props)} UATs ({no_hex} too small to own a hex), {len(places)} towns, "
+          f"{grid.size} hexes ({grid.cols}×{grid.rows}), {land} land hexes (incl. neighbours: "
+          f"{sum(1 for o in owners if o == -2)}); counties without a hex: {empty or 'none'}")
+    return xy
+
+
+LATEST_DOMICILE = 2026
+YIELDS = [
+    {"key": "food", "icon": "y-food", "emoji": "🌾", "label": "Food", "color": "#7fbf3f", "unit": "workers",
+     "industries": ["agriculture"], "description": "Not built yet: workers in agriculture, forestry and fishing (CAEN A)."},
+    {"key": "production", "icon": "y-production", "emoji": "⚙️", "label": "Production", "color": "#c8743a",
+     "unit": "workers", "industries": ["mining", "manufacturing", "construction"],
+     "description": "Not built yet: workers in mining, manufacturing, utilities and construction (CAEN B–F)."},
+    {"key": "gold", "icon": "y-gold", "emoji": "💰", "label": "Gold", "color": "#e6c14a", "unit": "usd",
+     "industries": [], "description": "Not built yet: GDP (Eurostat regional accounts, NUTS 3)."},
+    {"key": "science", "icon": "y-science", "emoji": "🧪", "label": "Science", "color": "#4aa8e6", "unit": "workers",
+     "industries": ["information", "professional"],
+     "description": "Not built yet: workers in information & communication and professional, scientific and technical "
+                    "activities (CAEN J and M)."},
+    {"key": "culture", "icon": "y-culture", "emoji": "🎭", "label": "Culture", "color": "#b06ad6", "unit": "workers",
+     "industries": ["arts"], "description": "Not built yet: workers in arts, entertainment and recreation (CAEN R)."},
+]
+
+
+def uat_hexes(grid, xy, shapes, county, props):
+    """A land hex for each UAT: its own hex nearest its seat, else (a UAT too small to own one) the hex holding its
+    seat or representative point (counties.json `cell`)."""
+    mine = defaultdict(list)
+    for cell, i in enumerate(county):
+        if i >= 0:
+            mine[i].append(cell)
+    cells = {}
+    for i, s in enumerate(shapes):
+        lon, lat = props[i]["seat"]
+        if lon is None or not s.covers(shapely.Point(*TO_MAP.transform(lon, lat))):
+            pt = s.representative_point()
+            lon, lat = FROM_MAP.transform(pt.x, pt.y)
+        x, y = (float(v) for v in xy(lon, lat))
+        own = mine[i]
+        cells[i] = min(own, key=lambda c: math.dist(grid.center(*grid.col_row(c)), (x, y))) if own else grid.cell_at(x, y)
+    return cells
+
+
+def city_sites(props, shapes, series, year, grid, xy, owners, county, uat_state, states):
+    """Towns: every municipiu and oraș, one UAT each (functional urban areas come later). The banner sits at the
+    UAT's seat (Wikidata coordinates) when that point is inside the UAT, else at the UAT's representative point."""
+    taken, out = set(), []
+    order = sorted((i for i, p in enumerate(props) if p["type"] != "comună"),
+                   key=lambda i: -(series[props[i]["siruta"]]["census"] or 0))
+    for i in order:
+        p = props[i]
+        lon, lat = p["seat"]
+        if lon is None or not shapes[i].covers(shapely.Point(*TO_MAP.transform(lon, lat))):
+            print(f"  seat of {p['name']} outside its UAT; using the UAT's centre")
+            pt = shapes[i].representative_point()
+            lon, lat = FROM_MAP.transform(pt.x, pt.y)
+        x, y = (float(v) for v in xy(lon, lat))
+        cell = grid.cell_at(x, y)
+        if cell < 0 or owners[cell] != uat_state[i] or cell in taken:
+            mine = [c for c in range(grid.size) if county[c] == i and c not in taken]
+            if not mine:
+                mine = [c for c in range(grid.size) if owners[c] == uat_state[i] and c not in taken
+                        and math.dist(grid.center(*grid.col_row(c)), (x, y)) < 4 * grid.radius]
+            cell = min(mine, key=lambda c: math.dist(grid.center(*grid.col_row(c)), (x, y))) if mine else cell
+        taken.add(cell)
+        s = series[p["siruta"]]
+        kind = "Municipality" if p["type"] == "municipiu" else "Town"
+        out.append(dict(
+            id=p["siruta"], name=p["name"], full=f"{p['name']} ({p['type']}), {states[uat_state[i]]['name']}",
+            states=[states[uat_state[i]]["abbr"]], metro=p["type"] == "municipiu", capital=p["siruta"] == "179132",
+            x=round(x, 1), y=round(y, 1), cell=int(cell), kind=kind, counties=[p["siruta"]],
+            footprint=sorted({c for c in range(grid.size) if county[c] == i} | {int(cell)}),
+            pop_series=None, **figures(s, year)))
+    return sorted(out, key=lambda c: -(c["population"] or 0))
+
+
+def add_ranks(states, places):
+    def rank(items, value):
+        have = sorted((i for i in items if value(i) is not None), key=lambda i: -value(i))
+        return {id(i): r for r, i in enumerate(have, 1)}
+
+    for s in states:
+        s["ranks"] = {}
+    for c in places:
+        c["ranks"] = {}
+    for key in ("population", "gdp", "gdp_per_capita", "growth", "food", "production", "gold", "science", "culture"):
+        def value(c, key=key):
+            if key == "gdp_per_capita":
+                return c["gdp"] / c["gdp_population"] if c.get("gdp") and c.get("gdp_population") else None
+            return c.get(key) if key in ("population", "gdp", "growth") else c["yields"].get(key)
+        ranked = rank(places, value)
+        for c in places:
+            c["ranks"][key] = ranked.get(id(c))
+    for i, c in enumerate(places):
+        near = sorted((abs(math.log(o["population"]) - math.log(c["population"])), j)
+                      for j, o in enumerate(places) if j != i and o["population"] and c["population"])
+        c["peers"] = [places[j]["id"] for _, j in near[:5]]
+
+
+# -------------------------------------------------------------------------------------------------------------- lenses
+
+def build_lenses(props, series, year, county, pct, owners):
+    def spread(per_uat):
+        return [per_uat[i] if i >= 0 else None for i in county]
+
+    density = [round(series[p["siruta"]]["census"] / p["area_km2"], 1) if series[p["siruta"]]["census"] else None
+               for p in props]
+    growth = [round(series[p["siruta"]][year] / series[p["siruta"]][GROWTH_START] - 1, 4)
+              if series[p["siruta"]].get(GROWTH_START) else None for p in props]
+    resident_ratio = [round(series[p["siruta"]]["census"] / series[p["siruta"]][2022], 4)
+                      if series[p["siruta"]]["census"] and series[p["siruta"]].get(2022) else None for p in props]
+    lenses = [
+        {"id": "density", "group": "people", "name": "Population", "icon": "l-people", "emoji": "👥",
+         "unit": "people / km²", "format": "int", "scale": "log", "higher_is": "neutral", "source": "wikidata_uat",
+         "ramp": ["#1b1035", "#4b2377", "#9a3b8a", "#e0645e", "#f9b24a", "#fff3a8"],
+         "description": "Residents at the 2021 census (RPL2021) per km² of the UAT that covers most of the hex, "
+                        "measured on the GISCO boundary." + DOMAIN_NOTE,
+         "values": spread(density)},
+        {"id": "growth", "group": "people", "name": "Population change", "icon": "l-growth", "emoji": "📈",
+         "unit": "%", "format": "pct", "scale": "linear", "higher_is": "neutral", "source": "ins_pop107d",
+         "ramp": ["#23548b", "#508db3", "#efe1ae", "#c56d38", "#a92d2a"],
+         "description": f"Change in the population by domicile from 1 January {GROWTH_START} to 1 January {year} "
+                        "(INS POP107D) in the UAT that covers most of the hex. Domicile counts people at their "
+                        "identity-card address, including those who have moved abroad, so it understates the fall in "
+                        "the people who actually live there." + DOMAIN_NOTE,
+         "values": spread(growth)},
+        {"id": "residents_ratio", "group": "people", "name": "Living here", "icon": "l-foreign-born", "emoji": "🧳",
+         "unit": "residents ÷ domicile", "format": "pct", "scale": "linear", "higher_is": "neutral",
+         "source": "wikidata_uat", "ramp": ["#7a1f1f", "#c0533a", "#e9b16a", "#e8e2c4", "#7fb0c9", "#2b5f8a"],
+         "description": "Residents at the 2021 census ÷ people with their domicile there on 1 January 2022 (INS "
+                        "POP107D). Below 100%: people registered in the UAT live abroad or elsewhere in Romania; above "
+                        "100%: more people live there than are registered (students, workers, suburbs). The two counts "
+                        "are a month apart." + DOMAIN_NOTE,
+         "values": spread(resident_ratio)},
+    ]
+    for lens in lenses:
+        lens["domain"] = percentile_domain(lens["values"], lens["scale"] == "log")
+    for key, id, name, emoji, ramp, words in (
+            ("forest", "forest", "Forest", "🌲", ["#f3efd9", "#b9d39a", "#6aa35c", "#2f6b3a", "#173d24"], "trees"),
+            ("crop", "farmland", "Farmland", "🌾", ["#f3efd9", "#e9d98c", "#cfae4a", "#9c7a26", "#5e4714"], "crops"),
+            ("developed", "developed", "Built-up", "🏙️", ["#f3efd9", "#d8c3b0", "#a98d7b", "#6d5a52", "#3a2f2f"],
+             "built area")):
+        lenses.append({"id": id, "group": "land", "name": name, "icon": f"l-{id}", "emoji": emoji, "unit": "% of land",
+                       "format": "pct", "scale": "linear", "domain": [0, 1], "higher_is": "neutral",
+                       "source": "esri_cover", "ramp": ramp,
+                       "description": f"Share of the hex's 19 Sentinel-2 land samples that are {words}.",
+                       "values": [round(v / 100, 2) if o >= 0 else None for v, o in zip(pct[key], owners)]})
+    write("lenses", {"vintage": f"RPL2021; INS POP107D {GROWTH_START}–{year}; Sentinel-2 land cover",
+                     "groups": [{"id": "people", "name": "People"}, {"id": "land", "name": "Land"}],
+                     "lenses": lenses})
+
+
+def counties_table(props, series, year, county, cells, city_of, pct):
+    hexes = defaultdict(list)
+    for c, i in enumerate(county):
+        if i >= 0:
+            hexes[i].append(c)
+
+    def land_share(i, key):
+        return round(sum(pct[key][c] for c in hexes[i]) / len(hexes[i]) / 100, 3) if hexes[i] else None
+
+    fields = [
+        ("geoid", "SIRUTA", "text", None, "neutral", "gisco_lau", "SIRUTA code of the UAT."),
+        ("name", "UAT", "text", None, "neutral", "wikidata_uat", "Name of the UAT."),
+        ("state", "County", "text", None, "neutral", "gisco_nuts", "County (județ)."),
+        ("type", "Type", "text", None, "neutral", "wikidata_uat", "Municipiu, oraș or comună."),
+        ("population", "Population", "int", "people", "neutral", "wikidata_uat",
+         "Residents at the 2021 census. Grințieș (Neamț) has no published figure in the source yet: its value is an "
+         "estimate (≈ domicile on 1 January 2022 × the resident ÷ domicile ratio of the rest of Neamț)."),
+        ("population_estimated", "Estimated", "text", None, "neutral", "wikidata_uat",
+         "yes where the population is an estimate, not a census count."),
+        ("land_km2", "Area", "km2", "km²", "neutral", "gisco_lau", "Area of the UAT (GISCO)."),
+        ("density", "Density", "float", "people / km²", "neutral", "wikidata_uat", "Residents ÷ area."),
+        ("domicile", "Domicile", "int", "people", "neutral", "ins_pop107d",
+         f"Population by domicile on 1 January {year}."),
+        ("growth", "Change", "pct", "%", "neutral", "ins_pop107d",
+         f"Population by domicile, 1 January {GROWTH_START} to {year}."),
+        ("residents_ratio", "Living here", "pct", "residents ÷ domicile", "neutral", "wikidata_uat",
+         "Census residents (Dec 2021) ÷ domicile population (Jan 2022)."),
+        ("forest", "Forest", "pct", "% of land", "neutral", "esri_cover", "Mean forest share of the UAT's hexes."),
+        ("crop", "Farmland", "pct", "% of land", "neutral", "esri_cover", "Mean cropland share of the UAT's hexes."),
+        ("developed", "Built-up", "pct", "% of land", "neutral", "esri_cover", "Mean built-up share of the UAT's hexes."),
+        ("cbsa", "Town", "text", None, "neutral", "wikidata_uat", "cities.json id of the town, if the UAT is one."),
+        ("cell", "Hex", "int", None, "neutral", "gisco_lau", "A land hex of the UAT, nearest its seat."),
+    ]
+    rows = []
+    for i, p in enumerate(props):
+        s = series[p["siruta"]]
+        people = s["census"]
+        rows.append([p["siruta"], p["name"], JUDETE[p["nuts"]][0], p["type"], people,
+                     "yes" if s.get("estimated") else None, round(p["area_km2"], 2),
+                     round(people / p["area_km2"], 1) if people else None, s.get(year),
+                     round(s[year] / s[GROWTH_START] - 1, 4) if s.get(GROWTH_START) else None,
+                     round(people / s[2022], 4) if people and s.get(2022) else None,
+                     land_share(i, "forest"), land_share(i, "crop"), land_share(i, "developed"),
+                     city_of.get(p["siruta"]), cells.get(i)])
+    return {"vintage": f"RPL2021; INS POP107D {year}",
+            "fields": [{"key": k, "label": label, "format": fmt, "unit": unit, "higher_is": hi, "source": src,
+                        "description": desc} for k, label, fmt, unit, hi, src, desc in fields],
+            "columns": [f[0] for f in fields], "rows": rows}
+
+
+# ------------------------------------------------------------------------------------------------------------- driver
+
+def download_inputs(force):
+    headers = {"User-Agent": tempo.UA, "Accept": "text/csv"}
+    for _, files in INPUTS.values():
+        for name, url in files.items():
+            download(SOURCE_ID, url, name, force=force, timeout=600, headers=headers,
+                     expect_binary=name.endswith((".png", ".json", ".csv", ".gpkg", ".geojson")))
+
+
+def record_provenance():
+    """The Almanac catalog (sources.json) from the download log, as the other editions do."""
+    catalog, manifest, changed = [], read_manifest(SOURCE_ID), False
+    for info, files in INPUTS.values():
+        provenance = []
+        for name, url in files.items():
+            entry = manifest.get(name)
+            if not entry or entry.get("url") != url:
+                path = SOURCE_DIR / name
+                entry = manifest[name] = {
+                    "url": url, "sha256": hashlib.sha256(path.read_bytes()).hexdigest(), "bytes": path.stat().st_size,
+                    "retrieved": datetime.fromtimestamp(path.stat().st_mtime, UTC).isoformat(timespec="seconds")}
+                changed = True
+            provenance.append({"file": name, "url": entry["url"], "retrieved": entry["retrieved"],
+                               "sha256": entry["sha256"], "bytes": entry["bytes"]})
+        catalog.append(dict(info, files=provenance))
+    if changed:
+        atomic_write_text(manifest_path(SOURCE_ID), json.dumps(manifest, indent=2, sort_keys=True))
+    return catalog
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--force", action="store_true", help="Refresh the cached publisher files")
+    parser.add_argument("--radius", type=float, default=RADIUS, help="Hex radius in km")
+    args = parser.parse_args()
+    OUT.mkdir(parents=True, exist_ok=True)
+    download_inputs(args.force)
+    xy = build(args.radius)
+    write("sources", record_provenance())
+    print(f"projection: west_km={xy.west / 1000!r} north_km={xy.north / 1000!r}")
+
+
+if __name__ == "__main__":
+    main()

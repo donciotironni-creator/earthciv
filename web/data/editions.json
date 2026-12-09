@@ -1,9 +1,26 @@
 {
   "contract": 3,
-  "default": "us",
+  "default": "ro",
   "editions": [
-    {"id": "us", "name": "United States", "emblem": "★"},
-    {"id": "ca", "name": "Canada", "emblem": "🇨🇦"},
-    {"id": "my", "name": "Malaysia", "emblem": "🇲🇾"}
+    {
+      "id": "ro",
+      "name": "Romania",
+      "emblem": "🇷🇴"
+    },
+    {
+      "id": "us",
+      "name": "United States",
+      "emblem": "★"
+    },
+    {
+      "id": "ca",
+      "name": "Canada",
+      "emblem": "🇨🇦"
+    },
+    {
+      "id": "my",
+      "name": "Malaysia",
+      "emblem": "🇲🇾"
+    }
   ]
 }
