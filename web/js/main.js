@@ -119,6 +119,9 @@ async function main() {
   const canvas = document.getElementById("map");
   const ctx = canvas.getContext("2d");
   const cam = new Camera(world.width, world.height);
+  // The closest zoom shows a hex at the same size on every map: 6 px/km on a 25 km grid is a 150 px hex, so a finer
+  // grid (5 km) may zoom in further. Never less than the default, so coarse grids keep the zoom they had.
+  cam.maxScale = Math.max(cam.maxScale, (6 * 25) / w.grid.R);
   let dpr = 1;
   let hits = [];
   let queued = false;
