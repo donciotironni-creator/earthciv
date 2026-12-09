@@ -152,6 +152,11 @@ A list sorted by population, descending:
   `gdp_per_capita` (`gdp / population`), `growth` (1 = fastest growing) and each yield key. `null` where the value is
   null; non-null ranks are a permutation of 1..N, ties broken by population.
 * **`peers`**: the 5 other cities whose population is closest to this one's, by ratio (|log(p / q)|), nearest first.
+* **`urban_area`** (optional, Romania): the functional urban area around a town whose own figures stay the town's.
+  `{id, name, vintage, source, uats, members: [counties.json geoid], states, population, population_year,
+  population_estimated, town_share, growth, growth_years, employed, employed_uats, employed_year, unemployment,
+  unemployment_year, footprint: [cells]}`; every figure sums the member UATs (null when a member has none). The City
+  View shows it under the town's headline; counties.json may carry the area's name in an `urban_area` column.
 
 **Growth** (cities, states and `nation.nation`): `growth = population(end) / population(2021) - 1`, a fraction
 (0.0174 = +1.74%), over `growth_years = [2021, end]`, where `end` equals nation.json `year` (the ACS year the panels

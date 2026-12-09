@@ -31,6 +31,12 @@ const perPerson = (c) => {
 };
 
 defaults({
+  "cv.urban_area_label": "Urban area",
+  "cv.urban_area_about": "The town and the places whose people commute to it ({vintage}).",
+  "cv.urban_area_uats": "{n} areas ({states})",
+  "cv.urban_area_share": "the town is {share}",
+  "cv.urban_area_since": "since {year}",
+  "cv.urban_area_employed": "{n} employees",
   "cv.workforce_compare": "its {adj} share",
   "cv.growth_source": "Population estimates",
   "cv.population_note": "July 1 population estimates.",
@@ -123,6 +129,7 @@ function header(m) {
       <div class="cv-big"><span class="lbl">${icon("y-gold", "💰", { size: 13 })} GDP${c.gdp_year ? ` ${c.gdp_year}` : ""}</span><b>${money(c.gdp)}</b>${
         perCap != null ? `<span class="cv-sub">${money(perCap)} per person</span>` : ""}</div>
     </div>
+    ${urbanArea(c)}
     <div class="cv-ranks" aria-label="Ranks among ${cities.length} ${AREAS}">
       ${rankBadge(r.population, N("population"), "Population")}
       ${rankBadge(r.gdp, N("gdp"), "GDP")}
@@ -133,6 +140,25 @@ function header(m) {
   <nav class="cv-tabs" aria-label="City View sections">
     ${TABS.map(([id, label, ic]) => `<button type="button" data-tab="${id}">${icon(ic, "•", { size: 14 })}<span>${label}</span></button>`).join("")}
   </nav>`;
+}
+
+// The functional urban area around the town (cities.json `urban_area`), where an edition draws one beside its towns.
+function urbanArea(c) {
+  const u = c.urban_area;
+  if (!u || !Number.isFinite(u.population)) return "";
+  const g = Number.isFinite(u.growth) ? u.growth : null;
+  const yrs = Array.isArray(u.growth_years) ? u.growth_years : null;
+  const bits = [
+    txt("cv.urban_area_uats", { n: int(u.uats), states: (u.states || []).join(", ") }),
+    u.town_share != null ? txt("cv.urban_area_share", { share: pct(u.town_share) }) : null,
+    g != null ? `<span class="cv-growth ${g >= 0 ? "good" : "bad"}">${g >= 0 ? "▲" : "▼"} ${Math.abs(g * 100).toFixed(1)}%${yrs ? ` <small>${esc(txt("cv.urban_area_since", { year: yrs[0] }))}</small>` : ""}</span>` : null,
+    u.employed != null ? txt("cv.urban_area_employed", { n: int(u.employed) }) : null,
+  ].filter(Boolean);
+  const year = LABEL_YEARS && u.population_year ? ` ${u.population_year}` : "";
+  return `<div class="cv-area" title="${esc(txt("cv.urban_area_about", { vintage: u.vintage || "" }))}">
+      <span class="lbl">${icon("pop", "👥", { size: 13 })} ${esc(txt("cv.urban_area_label", { name: u.name }))}${year}</span>
+      <div class="cv-area-row"><b>${int(u.population)}</b><span class="cv-sub">${bits.map((b) => (b.startsWith("<") ? b : esc(b))).join(" · ")}</span></div>
+    </div>`;
 }
 
 // --- citizens ------------------------------------------------------------------------------------------------------

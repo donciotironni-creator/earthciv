@@ -962,7 +962,16 @@
   "education": "educație",
   "health & social work": "sănătate și asistență socială",
   "arts, culture, sport & recreation": "arte, cultură, sport și recreere",
-  "other services": "alte servicii"
+  "other services": "alte servicii",
+  "Urban areas": "Zone urbane funcționale",
+  "Urban area": "Zonă urbană",
+  "Residents at the 2021 census of the functional urban area (Urban Audit 2024) that the UAT covering most of the hex belongs to: a city and the UATs from which at least 15% of the employed commute to it. Blank outside the 32 areas. Colours span the 2nd–98th percentile of hexes; values beyond are drawn at the end colours.": "Locuitorii de la recensământul din 2021 ai zonei urbane funcționale (Urban Audit 2024) din care face parte UAT-ul care acoperă cea mai mare parte a hexagonului: un oraș și UAT-urile din care cel puțin 15% dintre persoanele ocupate fac naveta spre el. Gol în afara celor 32 de zone. Culorile acoperă percentilele 2–98 ale hexagoanelor; valorile din afara lor sunt desenate cu culorile de la capete.",
+  "The functional urban area the UAT belongs to (Urban Audit 2024): a city and the UATs that commute to it.": "Zona urbană funcțională din care face parte UAT-ul (Urban Audit 2024): un oraș și UAT-urile care fac naveta spre el.",
+  "Urban Audit 2024: cities and functional urban areas": "Urban Audit 2024: orașe și zone urbane funcționale",
+  "Urban Audit 2024": "Urban Audit 2024",
+  "Boundaries of Romania's 32 functional urban areas (FUA: a city and the UATs from which at least 15 % of the employed commute to it, per the EU-OECD definition) and of their cities, built by Eurostat from LAUs with the 2021 census and commuting data. A UAT is a member when at least half of its LAU polygon lies inside the FUA.": "Granițele celor 32 de zone urbane funcționale ale României (FUA: un oraș și UAT-urile din care cel puțin 15% dintre persoanele ocupate fac naveta spre el, după definiția UE-OCDE) și ale orașelor lor, trasate de Eurostat din LAU-uri pe baza recensământului din 2021 și a datelor despre navetă. Un UAT face parte dintr-o zonă când cel puțin jumătate din poligonul său LAU se află în interiorul ei.",
+  "Functional urban areas (city and commuting zone)": "Zone urbane funcționale (orașul și zona de navetă)",
+  "Urban area of every UAT": "Zona urbană a fiecărui UAT"
  },
  "patterns": [
   [
@@ -1152,10 +1161,6 @@
   [
    "^([−+\\-]?(?:[€$]\\s?)?\\d[\\d,.]*(?:\\s?[KMBT])?%?) people$",
    "$1 oameni"
-  ],
-  [
-   "^([−+\\-]?(?:[€$]\\s?)?\\d[\\d,.]*(?:\\s?[KMBT])?%?) residents$",
-   "$1 locuitori"
   ],
   [
    "^([−+\\-]?(?:[€$]\\s?)?\\d[\\d,.]*(?:\\s?[KMBT])?%?) hexes$",
@@ -1624,6 +1629,30 @@
   [
    "^★ (.+)$",
    "★ $1"
+  ],
+  [
+   "^Functional urban area (.+?)( \\d{4})?$",
+   "Zona urbană funcțională $1$2"
+  ],
+  [
+   "^(\\d[\\d,]*) UATs \\((.+)\\)$",
+   "$1 UAT-uri ($2)"
+  ],
+  [
+   "^the town holds (.+)$",
+   "orașul are $1"
+  ],
+  [
+   "^(\\d[\\d,]*) employees$",
+   "$1 salariați"
+  ],
+  [
+   "^The town and the UATs from which at least 15% of the employed commute to it \\(Eurostat, (.+?)\\)\\. Residents at the 2021 census; change by domicile; employees by workplace \\(INS FOM104D\\)\\.$",
+   "Orașul și UAT-urile din care cel puțin 15% dintre persoanele ocupate fac naveta spre el (Eurostat, $1). Locuitori la recensământul din 2021; evoluția după domiciliu; salariați după locul de muncă (INS FOM104D)."
+  ],
+  [
+   "^([−+\\-]?(?:[€$]\\s?)?\\d[\\d,.]*(?:\\s?[KMBT])?%?) residents$",
+   "$1 locuitori"
   ],
   [
    "^Open (.+)$",

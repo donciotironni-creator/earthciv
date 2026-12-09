@@ -255,6 +255,34 @@ class RomaniaTruthTest(unittest.TestCase):
         self.assertLess(nat["area_employed"], nat["employed"])
         self.assertLess(nat["area_jobs"]["agriculture"], nat["jobs"]["agriculture"] / 3)
 
+    def test_functional_urban_areas(self):
+        """Eurostat's 32 functional urban areas (Urban Audit 2024), beside the towns: a town keeps its own population,
+        its area sums its member UATs. Florești and Apahida commute to Cluj-Napoca and Voluntari to Bucharest; Turda
+        is a town of its own, not in Cluj's area."""
+        c = load("counties")
+        col = {k: c["columns"].index(k) for k in ("geoid", "name", "state", "population", "urban_area")}
+        rows = {(r[col["name"]], r[col["state"]]): r for r in c["rows"]}
+        area = lambda name, st: rows[(name, st)][col["urban_area"]]
+        self.assertEqual(area("Florești", "CJ"), "Cluj-Napoca")
+        self.assertEqual(area("Apahida", "CJ"), "Cluj-Napoca")
+        self.assertEqual(area("Voluntari", "IF"), "București")
+        self.assertIsNone(area("Turda", "CJ"))
+        towns = [t for t in self.cities if t.get("urban_area")]
+        self.assertEqual(len(towns), 32)
+        pop = {r[col["geoid"]]: r[col["population"]] for r in c["rows"]}
+        for t in towns:
+            u = t["urban_area"]
+            with self.subTest(area=u["name"]):
+                self.assertIn(t["id"], u["members"])
+                self.assertEqual(u["uats"], len(u["members"]))
+                self.assertEqual(u["population"], sum(pop[s] for s in u["members"]))
+                self.assertGreater(u["population"], t["population"])
+                self.assertEqual(sum(r[col["urban_area"]] == u["name"] for r in c["rows"]), u["uats"])
+        cluj = next(t for t in towns if t["name"] == "Cluj-Napoca")
+        self.assertEqual(cluj["population"], 286_598)  # the municipality's own census figure stays
+        self.assertEqual((cluj["urban_area"]["uats"], cluj["urban_area"]["population"]), (50, 486_022))
+        self.assertIn("urban_area", [x["id"] for x in load("lenses")["lenses"]])
+
     def test_every_county_has_land(self):
         counts = {a: 0 for a in self.abbr}
         for o in self.world["owner"]:

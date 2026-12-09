@@ -34,6 +34,7 @@ from shapely.ops import unary_union
 
 from . import romania_cityview as cityview
 from . import romania_economy as economy
+from . import romania_fua as fua
 from . import romania_hazards as hazards
 from . import romania_layers as layers
 from . import romania_resources as resources
@@ -205,6 +206,7 @@ resources.register_inputs(source)
 layers.register_inputs(source)
 hazards.register_inputs(source)
 cityview.register_sources(source)
+fua.register_inputs(source)
 
 # Esri land-cover colours (from the service's legend) -> world.json cover ids; 12 marks water, 0 no data.
 # Trees map to 1 here and are split by elevation later.
@@ -566,6 +568,16 @@ def build(radius):
 
     places = city_sites(props, shapes, series, year, grid, xy, owners, county, uat_state, states, econ)
     add_ranks(state_data, places)
+    uat_cells = uat_hexes(grid, xy, shapes, county, props)
+    hexes_of = defaultdict(set)
+    for cell, i in enumerate(county):
+        if i >= 0:
+            hexes_of[i].add(cell)
+    areas = fua.membership(SOURCE_DIR, sirutas, shapes, project)
+    fua_of, fua_list = fua.urban_areas(areas, props, series, places, lambda i: hexes_of[i] or {uat_cells[i]}, econ,
+                                       year, GROWTH_START, {c: JUDETE[c][0] for c in JUDETE})
+    print(f"{len(fua_list)} functional urban areas, {sum(len(m) for *_, m in fua_list)} UATs, "
+          f"{sum(p or 0 for _, p, _ in fua_list):,} people", flush=True)
     where = layers.write_layers(write, SOURCE_DIR, grid, xy, owners, states, county, counties, places)
     resource_doc = resources.resources_doc(SOURCE_DIR, where)
     resources.state_fields(state_data, resource_doc)
@@ -607,11 +619,10 @@ def build(radius):
                    "area_jobs": {k: round(national_employees.get(k, 0)) for k in economy.INDUSTRIES},
                    "area_employed": round(sum(national_employees.values())), "area_jobs_year": economy.EMPLOYEES_YEAR},
         "yields": econ.yield_meta, **econ.nation_meta()})
-    uat_cells = uat_hexes(grid, xy, shapes, county, props)
     city_of = {p["siruta"]: c["id"] for c in places for p in props if p["siruta"] == c["id"]}
     ages = cityview.uat_median_ages()
-    build_lenses(props, series, year, county, pct, owners, econ, uat_state, state_codes, grid, xy, ages)
-    write("counties", counties_table(props, series, year, county, uat_cells, city_of, pct, ages))
+    build_lenses(props, series, year, county, pct, owners, econ, uat_state, state_codes, grid, xy, ages, fua_list)
+    write("counties", counties_table(props, series, year, county, uat_cells, city_of, pct, ages, fua_of))
 
     land = sum(1 for o in owners if o >= 0)
     empty = [s["abbr"] for i, s in enumerate(states) if i not in set(owners)]
@@ -646,7 +657,7 @@ def uat_hexes(grid, xy, shapes, county, props):
 
 
 def city_sites(props, shapes, series, year, grid, xy, owners, county, uat_state, states, econ):
-    """Towns: every municipiu and oraș, one UAT each (functional urban areas come later). The banner sits at the
+    """Towns: every municipiu and oraș, one UAT each (their functional urban areas are added by romania_fua). The banner sits at the
     UAT's seat (Wikidata coordinates) when that point is inside the UAT, else at the UAT's representative point."""
     taken, out = set(), []
     order = sorted((i for i, p in enumerate(props) if p["type"] != "comună"),
@@ -709,7 +720,7 @@ def add_ranks(states, places):
 
 # -------------------------------------------------------------------------------------------------------------- lenses
 
-def build_lenses(props, series, year, county, pct, owners, econ, uat_state, state_codes, grid, xy, ages):
+def build_lenses(props, series, year, county, pct, owners, econ, uat_state, state_codes, grid, xy, ages, fua_list):
     def spread(per_uat):
         return [per_uat[i] if i >= 0 else None for i in county]
 
@@ -719,6 +730,10 @@ def build_lenses(props, series, year, county, pct, owners, econ, uat_state, stat
               if series[p["siruta"]].get(GROWTH_START) else None for p in props]
     resident_ratio = [round(series[p["siruta"]]["census"] / series[p["siruta"]][2022], 4)
                       if series[p["siruta"]]["census"] and series[p["siruta"]].get(2022) else None for p in props]
+    area_pop = [None] * len(props)
+    for _, people, members in fua_list:
+        for i in members:
+            area_pop[i] = people
     lenses = [
         {"id": "density", "group": "people", "name": "Population", "icon": "l-people", "emoji": "👥",
          "unit": "people / km²", "format": "int", "scale": "log", "higher_is": "neutral", "source": "wikidata_uat",
@@ -750,6 +765,13 @@ def build_lenses(props, series, year, county, pct, owners, econ, uat_state, stat
                         "inside its group). Domicile includes people registered there who live abroad, so it leans "
                         "older than the residents." + DOMAIN_NOTE,
          "values": spread([ages.get(p["siruta"]) for p in props])},
+        {"id": "urban_area", "group": "people", "name": "Urban areas", "icon": "l-people", "emoji": "🏙️",
+         "unit": "residents", "format": "int", "scale": "log", "higher_is": "neutral", "source": "gisco_urau",
+         "ramp": ["#2d3a5c", "#4f6aa0", "#8fa8cf", "#e7c46a", "#e08a3c", "#b8432f"],
+         "description": f"Residents at the 2021 census of the functional urban area ({fua.VINTAGE}) that the UAT "
+                        "covering most of the hex belongs to: a city and the UATs from which at least 15% of the "
+                        "employed commute to it. Blank outside the 32 areas." + DOMAIN_NOTE,
+         "values": spread(area_pop)},
     ]
     unemp = [econ.unemp.get(p["siruta"], (None, None, None))[2] for p in props]
     employees = [round(1000 * econ.employees[p["siruta"]] / series[p["siruta"]]["census"])
@@ -812,7 +834,7 @@ def build_lenses(props, series, year, county, pct, owners, econ, uat_state, stat
                      "lenses": lenses})
 
 
-def counties_table(props, series, year, county, cells, city_of, pct, ages):
+def counties_table(props, series, year, county, cells, city_of, pct, ages, fua_of):
     hexes = defaultdict(list)
     for c, i in enumerate(county):
         if i >= 0:
@@ -844,6 +866,8 @@ def counties_table(props, series, year, county, cells, city_of, pct, ages):
         ("forest", "Forest", "pct", "% of land", "neutral", "esri_cover", "Mean forest share of the UAT's hexes."),
         ("crop", "Farmland", "pct", "% of land", "neutral", "esri_cover", "Mean cropland share of the UAT's hexes."),
         ("developed", "Built-up", "pct", "% of land", "neutral", "esri_cover", "Mean built-up share of the UAT's hexes."),
+        ("urban_area", "Urban area", "text", None, "neutral", "gisco_urau",
+         f"The functional urban area the UAT belongs to ({fua.VINTAGE}): a city and the UATs that commute to it."),
         ("cbsa", "Town", "text", None, "neutral", "wikidata_uat", "cities.json id of the town, if the UAT is one."),
         ("cell", "Hex", "int", None, "neutral", "gisco_lau", "A land hex of the UAT, nearest its seat."),
     ]
@@ -857,7 +881,7 @@ def counties_table(props, series, year, county, cells, city_of, pct, ages):
                      round(s[year] / s[GROWTH_START] - 1, 4) if s.get(GROWTH_START) else None,
                      round(people / s[2022], 4) if people and s.get(2022) else None, ages.get(p["siruta"]),
                      land_share(i, "forest"), land_share(i, "crop"), land_share(i, "developed"),
-                     city_of.get(p["siruta"]), cells.get(i)])
+                     fua_of.get(p["siruta"]), city_of.get(p["siruta"]), cells.get(i)])
     return {"vintage": f"RPL2021; INS POP107D {year}",
             "fields": [{"key": k, "label": label, "format": fmt, "unit": unit, "higher_is": hi, "source": src,
                         "description": desc} for k, label, fmt, unit, hi, src, desc in fields],

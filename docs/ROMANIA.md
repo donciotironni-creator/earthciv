@@ -93,6 +93,22 @@ away; the 1977 one did most of its damage in Bucharest, 160 km from its epicentr
 * **Population year**: the population is the 2021 census, so every row carries `population_year: 2021` and the
   panels say "Population 2021" (`docs/DATA_CONTRACTS.md`, "Years on figures").
 
+## Functional urban areas (`pipeline/romania_fua.py`)
+
+Eurostat's Urban Audit 2024 (GISCO URAU, drawn on the 2021 census and commuting data) has 32 functional urban areas in
+Romania: a city and the UATs from which at least 15 % of the employed commute to it. Together they hold 11.6 million
+people (61 %) in 1,400 UATs.
+
+* **Membership** by polygon, never by name: a UAT belongs to an area when at least half of its LAU polygon lies inside
+  the area's. Both are drawn from the same LAUs, so every UAT is ≥ 90 % inside or < 10 % inside; the build stops on
+  anything between.
+* **Towns keep their own figures** (Cluj-Napoca: 286,598 residents); the area is shown beside them: under the town's
+  headline in the City View (`urban_area`: residents, UATs, the town's share, change by domicile, employees by
+  workplace), as the Urban area column of the UAT table and as the Urban areas lens. Every figure is a sum of member
+  UATs, so nothing is estimated.
+* Some towns near a big city are outside its area in Eurostat's delineation (Turda by Cluj-Napoca, Mioveni by Pitești);
+  the map follows the delineation.
+
 ## Advisors
 
 The advisors' texts are in `web/data/ro/text.json` (`advisor.*`, `fields.*`): every blurb promises only what the data
@@ -116,4 +132,4 @@ labels drawn on the map stay as they are.
 
 ## Not yet
 
-Functional urban areas and INS's own UAT census file.
+INS's own UAT census file.
