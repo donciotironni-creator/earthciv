@@ -76,7 +76,7 @@
       "scope": "country",
       "region": "Europe",
       "countries": ["RO"],
-      "center": [25.0, 45.9],
+      "center": [26.1, 44.4],
       "languages": ["ro", "en"],
       "license": "MIT",
       "repo": "earthciv/earthciv",
