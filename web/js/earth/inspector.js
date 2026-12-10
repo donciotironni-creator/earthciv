@@ -4,7 +4,7 @@
 //
 // Figures for each country/edition keep their own source, currency, and year, clearly labelled in the panel so one
 // edition's figures are never read as another's.
-import { compact, esc, int, pct, popShort } from "../format.js";
+import { compact, esc, gdpPeople, int, pct, popShort } from "../format.js";
 import { rankCountryPorts } from "../ext/ports/makers.js";
 import { portKind } from "../ext/ports/worldMap.js";
 import { icon } from "../ui/icon.js";
@@ -276,7 +276,7 @@ export function createEarthInspector(dataUrl) {
         if (pack) {
           const rows = [];
           if (fullCity.gdp != null) {
-            const pc = fullCity.population ? ` (${curMoney(fullCity.gdp / (fullCity.gdp_population ?? fullCity.population), sym)}/person)` : "";
+            const pc = gdpPeople(fullCity) ? ` (${curMoney(fullCity.gdp / gdpPeople(fullCity), sym)}/person)` : "";
             rows.push(statLine("y-gold", "💰", `GDP${fullCity.gdp_year ? ` (${fullCity.gdp_year})` : ""}`, curMoney(fullCity.gdp, sym), `<span class="cp-rank">${esc(pc)}</span>`));
           }
           if (Number.isFinite(fullCity.median_income)) rows.push(statLine("l-income", "💵", `Median household income${yrTag(incomeYr)}`, curInt(fullCity.median_income, sym)));
@@ -309,7 +309,7 @@ export function createEarthInspector(dataUrl) {
         if (pack && st) {
           const rows = [];
           if (st.gdp != null) {
-            const pc = st.population ? ` (${curMoney(st.gdp / (st.gdp_population ?? st.population), sym)}/person)` : "";
+            const pc = gdpPeople(st) ? ` (${curMoney(st.gdp / gdpPeople(st), sym)}/person)` : "";
             rows.push(statLine("y-gold", "💰", `GDP${st.gdp_year ? ` (${st.gdp_year})` : ""}`, curMoney(st.gdp, sym), `<span class="cp-rank">${esc(pc)}</span>`));
           }
           if (Number.isFinite(st.median_income)) rows.push(statLine("l-income", "💵", `Median household income${yrTag(incomeYr)}`, curInt(st.median_income, sym)));
@@ -339,7 +339,7 @@ export function createEarthInspector(dataUrl) {
         if (pack && nRow) {
           const rows = [];
           if (nRow.gdp != null) {
-            const pc = nRow.population ? ` (${curMoney(nRow.gdp / (nRow.gdp_population ?? nRow.population), sym)}/person)` : "";
+            const pc = gdpPeople(nRow) ? ` (${curMoney(nRow.gdp / gdpPeople(nRow), sym)}/person)` : "";
             rows.push(statLine("y-gold", "💰", `GDP${nRow.gdp_year ? ` (${nRow.gdp_year})` : ""}`, curMoney(nRow.gdp, sym), `<span class="cp-rank">${esc(pc)}</span>`));
           }
           if (Number.isFinite(nRow.median_income)) rows.push(statLine("l-income", "💵", `Median household income${yrTag(incomeYr)}`, curInt(nRow.median_income, sym)));

@@ -1,7 +1,7 @@
 // Shared building blocks for the city and state panels (both render into #city-panel).
 import { LABEL_YEARS, NATION, TERMS, defaults, txt } from "../app/text.js";
-import { employedPeriod, employedYear, nationalUnemployment } from "../app/years.js";
-import { compact, dollars, esc, int, money, pct, yieldValue } from "../format.js";
+import { employedPeriod, employedYear, nationJobs, nationalUnemployment } from "../app/years.js";
+import { compact, dollars, esc, gdpPeople, int, money, pct, yieldValue } from "../format.js";
 import { icon, glyph } from "./icon.js";
 
 // Industry → a "district" glyph: SVG icons i-<key> from icons.js; these emoji are only the fallback.
@@ -76,8 +76,10 @@ export function amenities(o, n, nation = {}) {
 }
 
 // Section titles for an edition that labels years, with the years of their figures (workers: years.js employedYear).
-export const yieldsTitle = (o, nation) => `Yields · ${employedPeriod(nation)}${o.gdp != null && o.gdp_year ? `, GDP ${o.gdp_year}` : ""}`;
-export const censusTitle = (title, nation) => `${title}, ${employedYear(nation)}`;
+// A row whose workers are of its own year (`employed_year`, Romania's towns) is headed with that year.
+const rowEmployedYear = (o, nation) => o?.employed_year ?? employedYear(nation);
+export const yieldsTitle = (o, nation) => `Yields · ${o?.employed_year != null ? txt("report.employed_period", { year: o.employed_year }) : employedPeriod(nation)}${o.gdp != null && o.gdp_year ? `, GDP ${o.gdp_year}` : ""}`;
+export const censusTitle = (title, nation, o = null) => `${title}, ${rowEmployedYear(o, nation)}`;
 
 /** True when a row has its own density or land area (the panels then show them). */
 export const hasGeography = (o) => Number.isFinite(o?.density) || Number.isFinite(o?.land_km2);
@@ -89,9 +91,9 @@ export function censusGeography(o) {
 
 // Workforce by industry with location quotients vs. the nation ("specialisation"). limit = max rows (0 = all).
 export function industries(o, nation, limit = 0) {
-  const n = nation.nation;
+  const base = nationJobs(o, nation.nation);
   const total = o.employed || 1;
-  const nTotal = n.employed || 1;
+  const nTotal = base.employed || 1;
   let rows = Object.entries(o.jobs || {})
     .filter(([, v]) => v > 0)
     .sort((a, b) => b[1] - a[1]);
@@ -101,7 +103,7 @@ export function industries(o, nation, limit = 0) {
   return rows
     .map(([k, v]) => {
       const share = v / total;
-      const nShare = (n.jobs?.[k] || 0) / nTotal;
+      const nShare = (base.jobs?.[k] || 0) / nTotal;
       const lq = nShare > 0 ? share / nShare : 1;
       const tip = `Share of jobs is ${lq.toFixed(1)}× the national share`;
       const badge = lq >= 1.3 ? `<span class="lq hi" title="${tip}">×${lq.toFixed(1)}</span>`
@@ -116,7 +118,7 @@ export function industries(o, nation, limit = 0) {
 export const gdpRow = (o) =>
   o.gdp != null
     ? `<div class="stat-row"><span class="sl">${icon("y-gold", "💰", { size: 14 })}GDP${o.gdp_year ? ` (${o.gdp_year})` : ""}</span><span><b>${money(o.gdp)}</b>${
-        o.population ? `<span class="cmp">${money(o.gdp / (o.gdp_population ?? o.population))} per person</span>` : ""}</span></div>`
+        gdpPeople(o) ? `<span class="cmp">${money(o.gdp / gdpPeople(o))} per person</span>` : ""}</span></div>`
     : "";
 
 // " · ▲ 3.4% since 2021" from growth / growth_years (cities and states), compared with the U.S. in the tooltip.

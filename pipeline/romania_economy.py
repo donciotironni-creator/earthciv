@@ -116,14 +116,17 @@ def register_sources(source):
            "People registered as unemployed with ANOFM at the end of the month, and their share of the labour "
            "resources (people of working age). Registered unemployment is lower than the ILO survey rate, which "
            "counts people who look for work without registering.", {})
-    source("eurostat_gdp", "GDP and gross value added by NUTS 3 region (nama_10r_3gdp, nama_10r_3gva)", "Eurostat",
+    source("eurostat_gdp", "GDP, gross value added and average population by NUTS 3 region (nama_10r_3gdp, "
+           "nama_10r_3gva, nama_10r_3popgdp)", "Eurostat",
            "https://ec.europa.eu/eurostat/databrowser/view/nama_10r_3gdp/default/table",
            "Eurostat re-use policy (CC BY 4.0)", "Latest year", ["Gold (GDP) of counties, towns and Romania",
                                                                  "GDP by industry"],
            "Regional accounts transmitted by INS: GDP at current market prices and gross value added at basic prices "
            "by NACE Rev.2 A*10 industries, in million euros. INS reports in lei; Eurostat converts at the ECB's annual "
            "average exchange rate (ert_bil_eur_a), and the build checks that GDP in lei ÷ GDP in euros equals that "
-           "rate.", {})
+           "rate. GDP per person divides by the average population of the GDP's year (nama_10r_3popgdp), the one "
+           "Eurostat's own EUR_HAB figures use; towns have no per-person GDP, since theirs is an estimate by where "
+           "people work.", {})
 
 
 # ------------------------------------------------------------------------------------------------------------ Eurostat
@@ -194,7 +197,12 @@ def county_gdp():
         b_e, c = cell[(nuts, "B-E")], cell[(nuts, "C")]
         industries[nuts] = {GVA_NACE[n]: round(cell[(nuts, n)]) for n in GVA_NACE if n not in ("B-E",)}
         industries[nuts]["industry"] = round(b_e - c)  # B-E without manufacturing: mining, energy, water
-    return rows[year], year, industries, gva_year, gdp["updated"]
+    pop = eurostat("nama_10r_3popgdp", unit="THS", geo=sorted(tempo.COUNTY_LABELS))
+    people = {dict(zip(pop["ids"], k))["geo"]: round(v * 1000) for k, v in pop["values"].items()
+              if int(dict(zip(pop["ids"], k))["time"]) == year}
+    if set(people) != set(rows[year]):
+        raise ValueError(f"nama_10r_3popgdp {year}: {len(people)} counties, GDP has {len(rows[year])}")
+    return rows[year], year, industries, gva_year, gdp["updated"], people
 
 
 # ---------------------------------------------------------------------------------------------------------------- INS
@@ -293,7 +301,7 @@ class Economy:
         self.emp_ind = county_employees_by_industry()
         self.employees = uat_employees()
         self.staff = uat_staff()
-        self.gdp, self.gdp_year, self.gva, self.gva_year, self.gdp_updated = county_gdp()
+        self.gdp, self.gdp_year, self.gva, self.gva_year, self.gdp_updated, self.gdp_people = county_gdp()
         self.wage = county_wages()
         self.rate = eur_rate(self.gdp_year)
         self.yield_meta = [dict(y, description=y["description"].format(rate=rate_note(self.gdp_year, self.rate)).strip())
@@ -321,18 +329,18 @@ class Economy:
             return None
         return round(sum(n for n, _, _ in have) / sum(lr for _, lr, _ in have), 4)
 
-    def state_fields(self, nuts, population, sirutas):
+    def state_fields(self, nuts, sirutas):
         jobs = {k: self.jobs[nuts].get(k, 0) for k in INDUSTRIES}
         gdp = round(self.gdp[nuts])
         return {"jobs": jobs, "employed": sum(jobs.values()), "employed_year": JOBS_YEAR,
-                "gdp": gdp, "gdp_year": self.gdp_year, "gdp_population": population,
+                "gdp": gdp, "gdp_year": self.gdp_year, "gdp_population": self.gdp_people[nuts],
                 "gdp_by_industry": self.gva[nuts], "gdp_industry_year": self.gva_year,
                 "gdp_basic": sum(self.gva[nuts].values()),
                 "unemployment": self.unemployment(sirutas), "unemployment_year": self.unemp_year,
                 "net_wage": self.wage.get(nuts), "net_wage_year": WAGE_YEAR,
                 "yields": self.yields(jobs, gdp)}
 
-    def nation_fields(self, population):
+    def nation_fields(self):
         jobs = defaultdict(int)
         for d in self.jobs.values():
             for k, v in d.items():
@@ -344,19 +352,19 @@ class Economy:
             for k, v in d.items():
                 by[k] += v
         return {"jobs": jobs, "employed": sum(jobs.values()), "employed_year": JOBS_YEAR, "gdp": gdp,
-                "gdp_year": self.gdp_year, "gdp_population": population, "gdp_by_industry": dict(by),
+                "gdp_year": self.gdp_year, "gdp_population": sum(self.gdp_people.values()), "gdp_by_industry": dict(by),
                 "gdp_industry_year": self.gva_year, "gdp_basic": sum(by.values()),
                 "unemployment": self.unemployment([p["siruta"] for p in self.props]),
                 "unemployment_year": self.unemp_year, "yields": self.yields(jobs, gdp)}
 
-    def town_fields(self, siruta, nuts, population):
+    def town_fields(self, siruta, nuts):
         employees = self.employees.get(siruta)
         share = employees / self.county_employees[nuts] if employees and self.county_employees[nuts] else None
         jobs = self.town_jobs(siruta, nuts, employees) if share else None
         gdp = round(self.gdp[nuts] * share) if share else None
         return {"jobs": jobs, "employed": round(employees) if employees else None, "employed_year": EMPLOYEES_YEAR,
                 "employed_kind": "employees",
-                "gdp": gdp, "gdp_year": self.gdp_year if gdp else None, "gdp_population": population,
+                "gdp": gdp, "gdp_year": self.gdp_year if gdp else None, "gdp_population": None,
                 "gdp_estimated": ["all"] if gdp else None, "jobs_estimated": bool(jobs),
                 "unemployment": self.unemployment([siruta]), "unemployment_year": self.unemp_year,
                 "yields": self.yields(jobs, gdp) if jobs else {k: None for k in

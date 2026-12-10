@@ -90,6 +90,15 @@ async function main() {
   if (edition.description && !ON_EARTH) document.querySelector('meta[name="description"]')?.setAttribute("content", edition.description);
   declareCanonical(ON_EARTH ? EARTH.id : EDITION_ID, DEFAULT_EDITION);
   document.getElementById("map").setAttribute("aria-label", edition.map_label || `Hex map of ${edition.name}`);
+  // The notices a map's sources ask for wherever it is shown (manifest map_credit; editions.json repeats it so Earth,
+  // which draws every edition, names them all).
+  const credits = [...new Set((ON_EARTH ? EDITIONS.map((e) => e.map_credit) : [edition.map_credit])
+    .filter(Boolean).flatMap((c) => c.split(" · ")))];
+  const creditEl = document.getElementById("map-credit");
+  if (creditEl && credits.length) {
+    creditEl.textContent = credits.join(" · ");
+    creditEl.hidden = false;
+  }
   const earthPreload = ON_EARTH ? import("./earth/around.js").catch(() => null) : null;
   const [world, cities, nation, lenses, sources, resources, statesData] = await Promise.all([
     loadJSON("world"), loadJSON("cities"), loadJSON("nation"),

@@ -89,7 +89,7 @@ class RomaniaTruthTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.world, cls.cities, cls.states = load("world"), load("cities"), load("states")
-        cls.nation, cls.edition = load("nation"), load("edition")
+        cls.nation, cls.edition, cls.uats = load("nation"), load("edition"), load("counties")
         cls.grid = Grid(cls.world["grid"])
         cls.abbr = [s["abbr"] for s in cls.world["states"]]
         cls.by_name = {}
@@ -135,10 +135,48 @@ class RomaniaTruthTest(unittest.TestCase):
         self.assertTrue(self.by_name["București"][0]["capital"])
         self.assertEqual(sum(c["capital"] for c in self.cities), 1)
 
-    def test_national_total_close_to_ins(self):
+    def test_census_matches_ins_table(self):
+        """RPL2021 table 1.22 (INS): Romania's total exactly, counties that add up, and UATs that Wikidata's copy of
+        the census had wrong (Cornu Luncii, Ștei, Constanța...) or missing (Grințieș), checked by hand in the table."""
         total = self.nation["nation"]["population"]
-        self.assertLess(abs(total - CENSUS_TOTAL) / CENSUS_TOTAL, 0.0005, f"{total:,} vs INS {CENSUS_TOTAL:,}")
+        self.assertEqual(total, CENSUS_TOTAL)
         self.assertEqual(total, sum(s["population"] for s in self.states), "counties add up to the nation")
+        cols = self.uats["columns"]
+        pop = {r[cols.index("geoid")]: r[cols.index("population")] for r in self.uats["rows"]}
+        for siruta, people in {"147786": 6177, "26840": 5398, "122864": 1925, "60419": 263688, "100576": 20586,
+                               "179249": 43588, "102035": 9480, "130534": 180540, "143450": 134309}.items():
+            self.assertEqual(pop[siruta], people, siruta)
+        states = {s["abbr"]: s["population"] for s in self.states}
+        self.assertEqual(states["SV"], 642551)
+        self.assertEqual(states["NT"], 454203)
+
+    def test_town_quotients_compare_employees_with_employees(self):
+        """A town's jobs are INS employees (FOM104D), so the panel, City View's Workforce tab and its Most specialised
+        industries all compare them with Romania's employees (nation.json area_jobs), not its whole employed
+        population: Bucharest's 114,150 IT jobs are one quotient everywhere."""
+        town = next(c for c in self.cities if c["id"] == "179132")
+        n = self.nation["nation"]
+        self.assertEqual(town["employed_kind"], "employees")
+        self.assertEqual(n["area_jobs_year"], town["employed_year"])
+        lq = (town["jobs"]["information"] / town["employed"]) / (n["area_jobs"]["information"] / n["area_employed"])
+        top = {t["naics"]: t for t in load("districts")["cities"]["179132"]["top"]}
+        self.assertEqual(top["information"]["emp"], round(town["jobs"]["information"]))
+        self.assertAlmostEqual(lq, top["information"]["lq"], places=2)
+
+    def test_gdp_per_person_divides_by_the_gdp_year(self):
+        """Counties and Romania divide GDP by Eurostat's average population of the GDP's year (nama_10r_3popgdp), so
+        Ilfov is Eurostat's own €17,500 a person in 2024 (EUR_HAB), not ~€19,200 by the 2021 census. Towns have no
+        per-person GDP: theirs is the county's split by where people work."""
+        il = next(s for s in self.states if s["abbr"] == "IF")
+        if il["gdp_year"] == 2024:
+            self.assertEqual(round(il["gdp"] / il["gdp_population"], -2), 17500)
+        for s in self.states:
+            self.assertNotEqual(s["gdp_population"], s["population"], s["abbr"])
+        n = self.nation["nation"]
+        self.assertEqual(n["gdp_population"], sum(s["gdp_population"] for s in self.states))
+        for c in self.cities:
+            self.assertIsNone(c["gdp_population"], c["name"])
+            self.assertIsNone(c["ranks"]["gdp_per_capita"], c["name"])
 
     def test_euro_figures_use_the_ecb_rate(self):
         """Eurostat converts lei to euros at the ECB's annual average: 4.9746 lei per euro in 2024 (ECB, ert_bil_eur_a).

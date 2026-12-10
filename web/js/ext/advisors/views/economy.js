@@ -1,5 +1,6 @@
 // Economy advisor: GDP by industry, metro GDP on the map, leaders, specialisation and growth vs output.
 import { esc, fin, ratio, colorScale, robustDomain, RAMPS } from "../core/util.js";
+import { gdpPeople } from "../../../format.js";
 import { money, dollars, pct, int, signedPct, count3, fmtShort } from "../core/fmt.js";
 import { barList, rampLegend, sizeLegend } from "../core/charts.js";
 import { createTable } from "../core/table.js";
@@ -39,7 +40,7 @@ export function mount(ctx) {
   const topJob = Object.entries(n.jobs || {}).filter(([, v]) => fin(v)).sort((a, b) => b[1] - a[1])[0];
   el.insertAdjacentHTML("beforeend", tiles([
     { label: `GDP ${n.gdp_year || ""}`, value: money(n.gdp), sub: `current ${edition.currency?.words || "dollars"}` },
-    { label: "Per person", value: money(ratio(n.gdp, n.gdp_population ?? n.population)), sub: "GDP ÷ residents" },
+    { label: "Per person", value: money(ratio(n.gdp, gdpPeople(n))), sub: "GDP ÷ residents" },
     byGdp || !topJob
       ? { label: "Top industry", value: topInd ? short(nation.gdp_industries?.[topInd[0]] || topInd[0]) : "–", sub: topInd ? `${pct(topInd[1] / gdpBase)} of GDP${LABEL_YEARS && n.gdp_industry_year ? ` (${n.gdp_industry_year})` : ""}` : "" }
       : { label: "Top industry", value: short(nation.industries?.[topJob[0]] || topJob[0]), sub: `${pct(topJob[1] / n.employed)} of workers` },

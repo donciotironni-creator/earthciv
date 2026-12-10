@@ -36,7 +36,8 @@ DATE = "9 June 2024"
 # The official result (BEC), abroad included: the build stops unless the files add up to it exactly.
 EUP_OFFICIAL = {"electorate": 18_025_329, "invalid": 488_551, "ALIANȚA ELECTORALĂ PSD PNL": 4_341_686,
                 "ALIANȚA AUR": 1_334_905, "ALIANȚA DREAPTA UNITĂ USR - PMP - FORȚA DREPTEI": 778_901,
-                "UNIUNEA DEMOCRATĂ MAGHIARĂ DIN ROMÂNIA": 579_180, "PARTIDUL S.O.S. ROMÂNIA": 450_040}
+                "UNIUNEA DEMOCRATĂ MAGHIARĂ DIN ROMÂNIA": 579_180, "PARTIDUL S.O.S. ROMÂNIA": 450_040,
+                "ȘTEFĂNUȚĂ NICOLAE-BOGDĂNEL": 275_796}  # 3.08% of 8,942,626 valid votes, as the EP's results page has it
 # (lens id, list on the ballot, name, colour ramp)
 EUP_LISTS = [
     ("eu_psd_pnl", "ALIANȚA ELECTORALĂ PSD PNL", "PSD–PNL", ["#f7efe6", "#f0c9a0", "#e39a5c", "#c8622e", "#8e3416"]),
@@ -45,6 +46,8 @@ EUP_LISTS = [
      ["#eef4f8", "#bcd8ea", "#7fb4d8", "#3f86bd", "#1a4f80"]),
     ("eu_udmr", "UNIUNEA DEMOCRATĂ MAGHIARĂ DIN ROMÂNIA", "UDMR", ["#eef6ee", "#bfe0bf", "#7fbf86", "#3c8f4f", "#15552a"]),
     ("eu_sos", "PARTIDUL S.O.S. ROMÂNIA", "S.O.S. România", ["#f6eef3", "#e2bfd4", "#c787ae", "#9a4a80", "#5e1f4d"]),
+    ("eu_stefanuta", "ȘTEFĂNUȚĂ NICOLAE-BOGDĂNEL", "Nicolae Ștefănuță (independent)",
+     ["#f3f0f8", "#d6cdea", "#ab9bd2", "#7660ad", "#432f78"]),
 ]
 # Mayors' parties: (category id, name, colour, ballot names). Anything else is "other".
 MAYOR_PARTIES = [

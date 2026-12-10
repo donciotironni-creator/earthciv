@@ -2,7 +2,7 @@
 // Citizens (figure rows from citizens.json), Districts (districts.json + military.json), Economy, Workforce,
 // Resources and Compare. Plain HTML strings + inline SVG charts; render(el, model, handlers) fills `el`. The
 // citizens and districts files load on demand (h.loadData) and fill their sections when they arrive.
-import { dollars, esc, int, pct } from "../../format.js";
+import { dollars, esc, gdpPeople, int, pct } from "../../format.js";
 import { compact, money, popShort, yieldValue } from "./fmt.js";
 import { icon, glyph } from "../../ui/icon.js";
 import { css } from "../../color.js";
@@ -26,7 +26,7 @@ const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
 // GDP per person divides by the population of the GDP's year where the row gives it (gdp_population; Canada's CMA GDP
 // ends earlier than its population estimates).
 const perPerson = (c) => {
-  const pop = c.gdp_population ?? c.population;
+  const pop = gdpPeople(c);
   return c.gdp != null && pop ? c.gdp / pop : null;
 };
 
@@ -265,7 +265,7 @@ function economy(m) {
   const perCap = perPerson(c);
   // Compared with the nation's GDP only in the same year (Canada's CMA GDP ends earlier than Canada's).
   const sameYear = c.gdp_year != null && c.gdp_year === n.gdp_year;
-  const usPerCap = sameYear && n.gdp && n.population ? n.gdp / (n.gdp_population ?? n.population) : null;
+  const usPerCap = sameYear && n.gdp && n.population ? n.gdp / gdpPeople(n) : null;
   const yields = nat.yields.map((y) => {
     const v = c.yields?.[y.key];
     const rk = r[y.key];

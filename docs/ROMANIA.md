@@ -19,8 +19,8 @@ a reviewer finds an error, so it cannot come back.
 * **Every point is checked against a polygon.** A UAT's county is checked two ways (GISCO NUTS polygon, Wikidata P131)
   and the build stops on any mismatch; a town's banner sits at its seat only when the seat lies inside its UAT.
 * **Missing is null, never 0.** Estimates are marked: fields ending in `_estimated`, and ≈ in the text.
-* **Romanian sites refuse automated clients** (INS's main site, data.gov.ro, the census site, ANRE, ANCPI). TEMPO-Online
-  answers; the rest is read from EU and open sources (Eurostat, GISCO, JRC, Wikidata). Nothing is scraped past an
+* **Romanian sites refuse automated clients** (INS's main site, data.gov.ro, ANRE, ANCPI). TEMPO-Online and
+  the census site's tables answer; the rest is read from EU and open sources (Eurostat, GISCO, JRC, Wikidata). Nothing is scraped past an
   anti-bot check.
 
 ## Map
@@ -35,10 +35,11 @@ a reviewer finds an error, so it cannot come back.
 
 ## People
 
-* **Population** is the RPL2021 census (resident population on 1 December 2021) per UAT, read from Wikidata's copies
-  of INS's figures; their sum is checked against INS's national total (19,053,815; the gap is +204). One UAT
-  (Grințieș) has no figure and is estimated from its domicile population (≈ 1,901, flagged). INS's own UAT file will
-  replace Wikidata when it can be downloaded.
+* **Population** is the RPL2021 census (resident population on 1 December 2021) per UAT, from INS's own table 1.22
+  (`Tabel-1.22.xlsx` on recensamantromania.ro; sha256 `3f866efe…5379f983`). Its UAT rows are read by SIRUTA code (the
+  villages indented under each UAT are skipped), and the build stops unless every UAT has a row, every county adds up
+  to its own row and Romania to 19,053,815 exactly. Wikidata's copies of these figures, used before, were off for 9
+  UATs (Cornu Luncii by 1,154, Ștei by 973) and missing one (Grințieș).
 * **Growth** is the population by domicile (INS POP107D) from 1 January 2021 to 1 January 2026. Domicile counts people
   who live abroad, so it is higher than the resident population; the residents ÷ domicile lens shows by how much.
 
@@ -119,8 +120,8 @@ The local and European Parliament elections of 9 June 2024, from AEP's final rep
 six sectors are summed into Bucharest.
 
 * **Checked against the official result**: the European totals (abroad included) must equal BEC's vote for vote
-  (PSD–PNL 4,341,686; AUR 1,334,905; United Right 778,901; UDMR 579,180; S.O.S. 450,040; 18,025,329 voters on the
-  lists; 488,551 invalid), or the build stops.
+  (PSD–PNL 4,341,686; AUR 1,334,905; United Right 778,901; UDMR 579,180; S.O.S. 450,040; Nicolae Ștefănuță 275,796;
+  18,025,329 voters on the lists; 488,551 invalid), or the build stops.
 * **Mayors** (lens and UAT table): the winner and the party on the ballot; Bucharest's is the general mayor. Two
   communes where the leaders tied (Poșaga, Chețani) are blank: a repeat vote decided, and it is not in the files.
   Later party switches and by-elections (Bucharest, December 2025) are not shown.
@@ -128,7 +129,8 @@ six sectors are summed into Bucharest.
   UAT, including people living abroad, so turnout is low where many have left (Vaslui: 17 % locally, with 131,818 on
   the lists and 63,035 residents). In the European election anyone could vote away from home on a supplementary
   list, so some small villages and resorts pass 100 %.
-* **European lists**: each list's share of the valid votes. PSD and PNL ran on one list, so they have one share.
+* **European lists**: the share of the valid votes of every list that won seats: the five party lists and Nicolae
+  Ștefănuță, an independent (3.08 %, one seat). PSD and PNL ran on one list, so they have one share.
 * The parliamentary election of December 2024 (parties separately) and the 2025 presidential election are not in the
   copy; they need AEP's own files.
 

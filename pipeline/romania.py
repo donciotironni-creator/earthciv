@@ -18,10 +18,13 @@ import csv
 import hashlib
 import json
 import math
+import re
 import sqlite3
 import statistics
 import unicodedata
 import urllib.parse
+import xml.etree.ElementTree as ET
+import zipfile
 from collections import Counter, defaultdict
 from datetime import UTC, datetime
 
@@ -132,6 +135,7 @@ JUDETE = {
 }
 
 INPUTS = {}
+GISCO_TERMS = fua.GISCO_TERMS
 
 
 def source(key, title, publisher, homepage, license, vintage, used_for, description, files):
@@ -150,33 +154,34 @@ WD_UAT = sparql("""SELECT ?item ?siruta ?label ?type ?county ?countyLabel ?coord
   OPTIONAL { ?item wdt:P625 ?coord }
   ?item rdfs:label ?label FILTER(lang(?label)="ro")
   OPTIONAL { ?county rdfs:label ?countyLabel FILTER(lang(?countyLabel)="ro") } }""")
-WD_POP = sparql("""SELECT ?siruta ?pop ?time WHERE {
-  ?item wdt:P843 ?siruta; p:P1082 ?st. ?st ps:P1082 ?pop; pq:P585 ?time.
-  FILTER("2021-01-01"^^xsd:dateTime <= ?time && ?time < "2022-01-01"^^xsd:dateTime) }""")
+CENSUS_TABLE = "https://www.recensamantromania.ro/wp-content/uploads/2023/05/Tabel-1.22.xlsx"
 
 source("gisco_lau", "Local Administrative Units (LAU) 2024, 1:1 million", "Eurostat GISCO",
        "https://ec.europa.eu/eurostat/web/gisco/geodata/statistical-units/local-administrative-units",
-       "© EuroGeographics for the administrative boundaries; Eurostat re-use policy (attribution)", "LAU 2024",
+       GISCO_TERMS, "LAU 2024",
        ["UAT of every hex", "UAT area"],
        "Boundaries of Romania's 3,181 UATs (municipii, orașe, comune). GISCO's id is RO_ followed by the SIRUTA code, "
        "the join key to every INS table. Its POP_2024 column is the population by domicile and is not used.", {
            "lau_2024.gpkg": f"{GISCO}/lau/gpkg/LAU_RG_01M_2024_4326.gpkg"})
 source("gisco_nuts", "NUTS 2024 regions, 1:1 million", "Eurostat GISCO",
        "https://ec.europa.eu/eurostat/web/gisco/geodata/statistical-units/territorial-units-statistics",
-       "© EuroGeographics for the administrative boundaries; Eurostat re-use policy (attribution)", "NUTS 2024",
+       GISCO_TERMS, "NUTS 2024",
        ["County (județ) of every UAT", "Development regions"],
        "The 41 counties and Bucharest (NUTS 3) and the 8 development regions (NUTS 2).", {
            "nuts3_2024.geojson": f"{GISCO}/nuts/geojson/NUTS_RG_01M_2024_4326_LEVL_3.geojson",
            "nuts2_2024.geojson": f"{GISCO}/nuts/geojson/NUTS_RG_01M_2024_4326_LEVL_2.geojson"})
-source("wikidata_uat", "Wikidata: Romanian UATs and their 2021 census population", "Wikidata contributors",
+source("wikidata_uat", "Wikidata: Romanian UATs", "Wikidata contributors",
        "https://www.wikidata.org/wiki/Property:P843", "CC0", "Query result at build time",
-       ["UAT names with diacritics, types (municipiu, oraș, comună) and seats", "County cross-check",
-        "Resident population at the 2021 census (provisional source)"],
+       ["UAT names with diacritics, types (municipiu, oraș, comună) and seats", "County cross-check"],
        "Every item with a SIRUTA code (P843) that is a commune, town or municipality of Romania; its Romanian label, "
-       "county (P131) and coordinates (P625), and its population (P1082) dated 1 December 2021, the RPL2021 census "
-       "moment. The census figures are INS's, copied into Wikidata; the build checks their sum against INS's national "
-       "total and will switch to INS's own UAT file when it is in the pipeline.", {
-           "wd_uat.csv": WD_UAT, "wd_pop2021.csv": WD_POP})
+       "county (P131) and coordinates (P625).", {"wd_uat.csv": WD_UAT})
+source("ins_rpl2021", "RPL2021 table 1.22: resident population by county, municipality, town, commune and village",
+       INS, "https://www.recensamantromania.ro/rezultate-rpl-2021/rezultate-definitive-caracteristici-demografice/",
+       "INS open data (attribution)", "1 December 2021 (definitive results)",
+       ["Population of UATs, towns, counties and Romania", "Every per-resident figure"],
+       "The resident population at the 2021 census, from INS's own table. Its UAT rows (the villages indented under "
+       "each UAT are skipped) are joined by SIRUTA code; the build stops unless every UAT has a figure, every county "
+       "adds up to its row and Romania to the national total.", {"rpl2021_tabel_1_22.xlsx": CENSUS_TABLE})
 source("ins_pop107d", "POP107D: population by domicile on 1 January, by county and locality", INS,
        tempo.source_url("POP107D"), "INS open data (attribution)", "1 January 2021, 2022 and 2026",
        ["Population change 2021–2026", "Residents ÷ domicile lens"],
@@ -320,29 +325,47 @@ def load_uats():
     return props, shapes
 
 
+def census_rows(path):
+    """The rows of RPL2021 table 1.22 as lists of cell text (stdlib only: the first sheet of the .xlsx)."""
+    main = "{http://schemas.openxmlformats.org/spreadsheetml/2006/main}"
+    with zipfile.ZipFile(path) as z:
+        shared = ["".join(t.text or "" for t in si.iter(f"{main}t"))
+                  for si in ET.fromstring(z.read("xl/sharedStrings.xml")).findall(f"{main}si")]
+        sheet = ET.fromstring(z.read("xl/worksheets/sheet1.xml"))
+    for row in sheet.iter(f"{main}row"):
+        cells = {}
+        for c in row.findall(f"{main}c"):
+            col = ord(re.match(r"[A-Z]", c.get("r")).group(0)) - 65
+            v = c.find(f"{main}v")
+            cells[col] = None if v is None else shared[int(v.text)] if c.get("t") == "s" else v.text
+        yield [cells.get(i) for i in range(4)]
+
+
 def census_population(props):
-    """{siruta: residents at RPL2021} from Wikidata's copy of the INS census figures, and a list of notes. A UAT
-    without a figure is null. The national sum is compared with INS's published total."""
-    found = defaultdict(set)
-    with (SOURCE_DIR / "wd_pop2021.csv").open(encoding="utf8") as f:
-        for r in csv.DictReader(f):
-            if r["time"].startswith(CENSUS_DAY):
-                found[r["siruta"]].add(round(float(r["pop"])))
-    pop, notes = {}, []
-    for p in props:
-        values = found.get(p["siruta"])
-        if not values:
-            pop[p["siruta"]] = None
-            notes.append(f"no census figure for {p['name']} ({p['siruta']})")
-        elif len(values) > 1:
-            pop[p["siruta"]] = None
-            notes.append(f"conflicting census figures for {p['name']}: {sorted(values)}")
-        else:
-            pop[p["siruta"]] = values.pop()
-    total = sum(v for v in pop.values() if v)
-    notes.append(f"sum of UAT census figures {total:,} vs INS national total {CENSUS_TOTAL:,} "
-                 f"({total - CENSUS_TOTAL:+,})")
-    return pop, notes
+    """{siruta: residents at RPL2021} from INS's table 1.22, and a list of notes. A UAT row has a county and a SIRUTA
+    code and a name that is not indented (indented rows are its villages); a county row has only a name. The build
+    stops unless every UAT has a figure and every county and Romania add up exactly."""
+    pop, county_rows, county_sums, national = {}, {}, defaultdict(int), None
+    for county, siruta, name, people in census_rows(SOURCE_DIR / "rpl2021_tabel_1_22.xlsx"):
+        if people is None or not people.isdigit():
+            continue
+        if county == "ROMÂNIA":
+            national = int(people)
+        elif county is None and siruta is None and name:
+            county_rows[fold(name).upper()] = int(people)
+        elif siruta and siruta.isdigit() and name and not name.startswith(" "):
+            pop[siruta] = int(people)
+            county_sums[fold(county).upper()] += int(people)
+    problems = [f"{p['name']} ({p['siruta']}) has no row" for p in props if p["siruta"] not in pop]
+    problems += [f"{c}: UATs add up to {county_sums[c]:,}, county row {n:,}" for c, n in county_rows.items()
+                 if county_sums[c] != n]
+    if len(county_rows) != 42 or len(pop) != len(props) or national != CENSUS_TOTAL \
+            or sum(pop.values()) != CENSUS_TOTAL:
+        problems.append(f"{len(county_rows)} counties, {len(pop)} UATs (expected {len(props)}), national row "
+                        f"{national}, UAT sum {sum(pop.values()):,}, INS total {CENSUS_TOTAL:,}")
+    if problems:
+        raise ValueError("RPL2021 table 1.22 does not check out:\n  " + "\n  ".join(problems[:40]))
+    return {p["siruta"]: pop[p["siruta"]] for p in props}, [f"RPL2021: {len(pop):,} UATs, {CENSUS_TOTAL:,} residents"]
 
 
 def estimate_missing_census(props, uat_state, series):
@@ -560,7 +583,7 @@ def build(radius):
     national = total(sirutas)
     econ = economy.Economy(props, uat_state, state_codes)
     state_data = [{**s, "fips": s["code"], **figures(state_series[i], year),
-                   **econ.state_fields(s["code"], state_series[i]["census"], state_members[i]), "ranks": {}}
+                   **econ.state_fields(s["code"], state_members[i]), "ranks": {}}
                   for i, s in enumerate(states)]
     land_of = defaultdict(list)
     for cell, o in enumerate(owners):
@@ -617,7 +640,7 @@ def build(radius):
         "country": "Romania", "year": year, "vintage": "RPL2021 census; INS population by domicile",
         "population_vintage": f"RPL2021 resident population (1 Dec 2021); growth by domicile 1 Jan {GROWTH_START}–{year}",
         "population_year": CENSUS_YEAR, "population_period": f"{CENSUS_YEAR} Census",
-        "nation": {**figures(national, year), **econ.nation_fields(national["census"]),
+        "nation": {**figures(national, year), **econ.nation_fields(),
                    # The towns' jobs are employees (FOM104); their location quotients compare against Romania's
                    # employees, not the employed population, which counts 1.5 million people farming their own land.
                    "area_jobs": {k: round(national_employees.get(k, 0)) for k in economy.INDUSTRIES},
@@ -697,7 +720,7 @@ def city_sites(props, shapes, series, year, grid, xy, owners, county, uat_state,
             x=round(x, 1), y=round(y, 1), cell=int(cell), kind=kind, counties=[p["siruta"]],
             footprint=sorted({c for c in range(grid.size) if county[c] == i} | {int(cell)}),
             pop_series=None, **{**figures(s, year),
-                                **econ.town_fields(p["siruta"], states[uat_state[i]]["code"], s["census"])}))
+                                **econ.town_fields(p["siruta"], states[uat_state[i]]["code"])}))
     return sorted(out, key=lambda c: -(c["population"] or 0))
 
 
@@ -791,8 +814,7 @@ def build_lenses(props, series, year, county, pct, owners, econ, uat_state, stat
                  if econ.employees.get(p["siruta"]) is not None and series[p["siruta"]]["census"] else None
                  for p in props]
     wage = [econ.wage.get(state_codes[j]) for j in uat_state]
-    gdp_pc = [round(econ.gdp[state_codes[j]] / sum(series[q["siruta"]]["census"] for q, k in zip(props, uat_state)
-                                                   if k == j)) for j in uat_state]
+    gdp_pc = [round(econ.gdp[state_codes[j]] / econ.gdp_people[state_codes[j]]) for j in uat_state]
     lenses += [
         {"id": "unemployment", "group": "prosperity", "name": "Unemployment", "icon": "l-poverty", "emoji": "📉",
          "unit": "% of labour resources", "format": "pct", "scale": "linear", "higher_is": "bad",
@@ -819,8 +841,9 @@ def build_lenses(props, series, year, county, pct, owners, econ, uat_state, stat
         {"id": "gdp_per_capita", "group": "prosperity", "name": "GDP per person", "icon": "l-income", "emoji": "💰",
          "unit": "euros per resident", "format": "int", "scale": "log", "higher_is": "good", "source": "eurostat_gdp",
          "ramp": ["#2b1a0e", "#5e3a17", "#9a6424", "#d39a3a", "#f2cf6a", "#fff4c2"],
-         "description": f"County GDP in {econ.gdp_year} (Eurostat, current prices) ÷ its residents at the 2021 "
-                        "census, one value per county. Counted where the work is done, so Ilfov's and Bucharest's "
+         "description": f"County GDP in {econ.gdp_year} (Eurostat, current prices) ÷ its average population that "
+                        "year (Eurostat nama_10r_3popgdp, the one its own per-person figures use), one value per "
+                        "county. Counted where the work is done, so Ilfov's and Bucharest's "
                         "commuters raise Bucharest's figure. " + economy.rate_note(econ.gdp_year, econ.rate)
                         + DOMAIN_NOTE,
          "values": [gdp_pc[i] if i >= 0 else None for i in county]},
@@ -936,11 +959,13 @@ def election_lenses(vote, spread):
                            "towns and resorts run high." + lists + note,
             "values": spread(vote["turnout_eu"])}]
     for lid, _, name, ramp in elections.EUP_LISTS:
-        joint = " PSD and PNL ran on one list." if lid == "eu_psd_pnl" else ""
+        joint = (" PSD and PNL ran on one list." if lid == "eu_psd_pnl" else
+                 " An independent candidate, elected with 3.08% nationally." if lid == "eu_stefanuta" else "")
+        who = name.removesuffix(" (independent)")
         out.append({"id": lid, "group": "vote", "name": f"{name} (EU)", "icon": "l-vote", "emoji": "🗳️",
                     "unit": "% of valid votes", "format": "pct", "scale": "linear", "higher_is": "neutral",
                     "source": "aep_2024", "ramp": ramp,
-                    "description": f"{name}'s share of the valid votes in the European Parliament election.{joint}"
+                    "description": f"{who}'s share of the valid votes in the European Parliament election.{joint}"
                                    + note, "values": spread(vote[lid])})
     return out
 
@@ -963,8 +988,7 @@ def counties_table(props, series, year, county, cells, city_of, pct, ages, fua_o
         ("state", "County", "text", None, "neutral", "gisco_nuts", "County (județ)."),
         ("type", "Type", "text", None, "neutral", "wikidata_uat", "Municipiu, oraș or comună."),
         ("population", "Population", "int", "people", "neutral", "wikidata_uat",
-         "Residents at the 2021 census. Grințieș (Neamț) has no published figure in the source yet: its value is an "
-         "estimate (≈ domicile on 1 January 2022 × the resident ÷ domicile ratio of the rest of Neamț)."),
+         "Residents at the 2021 census (INS, RPL2021 table 1.22)."),
         ("population_estimated", "Estimated", "text", None, "neutral", "wikidata_uat",
          "yes where the population is an estimate, not a census count."),
         ("land_km2", "Area", "km2", "km²", "neutral", "gisco_lau", "Area of the UAT (GISCO)."),

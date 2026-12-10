@@ -13,7 +13,7 @@
 // (`numbers`: decimal and thousands separators, words for thousands, millions, billions).
 //
 // `?lang=en` (or the switch the page adds to the top bar) picks a language; the choice is remembered per edition.
-// Elements marked translate="no" are left alone, and so are names: they are data.
+// Elements marked translate="no" are left alone, and so are names: they are data. So is the world map.
 import { EDITION_ID, EDITION_URL, edition } from "./edition.js";
 import { loadJSON } from "./edition-index.js";
 
@@ -102,9 +102,11 @@ function translateCore(core) {
 // --- the page ----------------------------------------------------------------------------------------------------
 const ATTRS = ["title", "placeholder", "aria-label", "alt"];
 const done = new WeakMap(); // text node → the text we wrote, so our own writes are not translated again
+// The world map (#ports-overlay) is EarthCiv's, not the edition's: it stays in English until it has a pack of its own,
+// rather than come out half translated.
 const skip = (node) => {
   const el = node.nodeType === 1 ? node : node.parentElement;
-  return !el || el.closest('[translate="no"], script, style, textarea, code, kbd');
+  return !el || el.closest('[translate="no"], #ports-overlay, script, style, textarea, code, kbd');
 };
 
 function translateText(node) {
@@ -152,7 +154,11 @@ function install() {
   addSwitch();
 }
 
-/** A language switch in the top bar, when the edition offers more than one language. */
+/**
+ * A language switch in the top bar, when the edition offers more than one language. It stands beside the buttons
+ * rather than among them, so on a phone it stays in the bar instead of going into the ☰ menu, where someone who does
+ * not read the page's language would not look for it.
+ */
 function addSwitch() {
   if (offered.length < 2) return;
   const bar = document.getElementById("tb-buttons");
@@ -177,7 +183,7 @@ function addSwitch() {
     url.searchParams.set("lang", next);
     location.href = url.href;
   });
-  bar.prepend(b);
+  (document.getElementById("btn-menu") || bar).before(b);
 }
 
 if (PACK && typeof document !== "undefined") install();

@@ -26,7 +26,7 @@
     "Roads and rail are OpenStreetMap's: motorways, national roads and main and branch railways, snapped to the hexes. Smaller roads are left out, and OpenStreetMap is as current as its volunteers."
   ],
   "advisor.explorer.caveats": [
-    "Population is the resident population at the 2021 census (RPL2021, 1 December 2021), taken from Wikidata's copy of the INS figures; the national sum differs from INS's published total by 204 people and one UAT (Grințieș) is estimated (≈). Both will be replaced by INS's own UAT file when it can be read.",
+    "Population is the resident population at the 2021 census (RPL2021, 1 December 2021), from INS's own table of every UAT (table 1.22); UATs, counties and Romania add up exactly to INS's totals.",
     "Change is the population by domicile (INS POP107D), 1 January 2021 to 2026: it counts people at their identity-card address, including many who live abroad, so it understates the fall in the people who actually live there.",
     "Towns' jobs and GDP are estimates (≈): INS publishes employees by CAEN section for counties only. Each town gets its county's mix scaled to its own employees (FOM104D), with education, health and culture shared by INS staff counts by locality.",
     "Land shares are from the Sentinel-2 land-cover map sampled 19 times per hex; 752 small UATs own no hex of their own and have no land share.",
@@ -148,7 +148,7 @@
   "advisor.people.density_note": "UATs by residents per km² (2021 census, log scale). Switch to <i>people</i> to weight each UAT by its population. Hover a bar to see those UATs; click to keep them outlined.",
   "advisor.people.density_marker": "Romania",
   "advisor.people.caveats": [
-    "Population is the resident population at the 2021 census (RPL2021, 1 December 2021), taken from Wikidata's copy of the INS figures; the national sum differs from INS's published total by 204 people and one UAT (Grințieș) is estimated (≈). Both will be replaced by INS's own UAT file when it can be read.",
+    "Population is the resident population at the 2021 census (RPL2021, 1 December 2021), from INS's own table of every UAT (table 1.22); UATs, counties and Romania add up exactly to INS's totals.",
     "Change is the population by domicile (INS POP107D), 1 January 2021 to 2026: it counts people at their identity-card address, including many who live abroad, so it understates the fall in the people who actually live there.",
     "Median age is of the population by domicile on 1 January 2026 (INS POP107D, five-year groups, interpolated), so it leans older than the residents. No figures for people born abroad by UAT can be read, so age is plotted against change instead."
   ],
@@ -204,6 +204,7 @@
   "fields.gdp": "GDP at current prices in euros, counted where the work is done: Eurostat for counties ({year}); towns ≈ their county's GDP × their share of its employees.",
   "fields.gdp_pc": "GDP ÷ residents at the 2021 census.",
   "fields.unemployment": "Registered unemployed ÷ labour resources ({unemployment_vintage}).",
+  "fields.unemployment_unit": "registered unemployed ÷ labour resources",
   "fields.land_source": "Sentinel-2 10 m land cover",
   "fields.energy": "Capacity of the mapped power plants of 25 MW or more (JRC, status of 2019): not the total generating capacity.",
   "fields.area_kind": "Municipiu (municipality) or oraș (town), the legal rank of the UAT.",

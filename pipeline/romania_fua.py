@@ -23,12 +23,17 @@ FILES = {"urau_fua_2024.geojson": f"{URAU}/URAU_RG_100K_2024_4326_FUA.geojson",
          "urau_city_2024.geojson": f"{URAU}/URAU_RG_100K_2024_4326_CITIES.geojson"}
 INSIDE, OUTSIDE = 0.9, 0.1  # share of a UAT's area: anything between stops the build
 VINTAGE = "Urban Audit 2024"
+# GISCO's terms for its administrative units (https://ec.europa.eu/eurostat/web/gisco/geodata/statistical-units): no
+# commercial use, and its notice in the map's legend and on the opening page, translated for other languages. The map
+# shows it (edition.json map_credit) on every view, in Romanian or English.
+GISCO_TERMS = ("© EuroGeographics for the administrative boundaries. GISCO's terms: non-commercial use only, with this "
+               "notice on the map and its opening page")
 
 
 def register_inputs(source):
     source("gisco_urau", "Urban Audit 2024: cities and functional urban areas", "Eurostat GISCO",
            "https://ec.europa.eu/eurostat/web/gisco/geodata/statistical-units/urban-audit",
-           "© EuroGeographics for the administrative boundaries; Eurostat re-use policy (attribution)", VINTAGE,
+           GISCO_TERMS, VINTAGE,
            ["Functional urban areas (city and commuting zone)", "Urban area of every UAT"],
            "Boundaries of Romania's 32 functional urban areas (FUA: a city and the UATs from which at least 15 % of "
            "the employed commute to it, per the EU-OECD definition) and of their cities, built by Eurostat from LAUs "
