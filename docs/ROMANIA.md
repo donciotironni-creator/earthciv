@@ -23,6 +23,19 @@ a reviewer finds an error, so it cannot come back.
   the census site's tables answer; the rest is read from EU and open sources (Eurostat, GISCO, JRC, Wikidata). Nothing is scraped past an
   anti-bot check.
 
+## Terms of the sources
+
+* **GISCO** (LAU, NUTS and Urban Audit boundaries): its terms allow non-commercial use only and ask for "©
+  EuroGeographics for the administrative boundaries" in the map's legend and on its opening page, translated for
+  other languages. The edition shows it, in Romanian or English, above the lens dock on every view (`edition.json`
+  `map_credit`; `editions.json` repeats it so Earth shows it too). This is the only source with a non-commercial
+  condition.
+* **OpenStreetMap** (roads and rail): ODbL, "© OpenStreetMap contributors", shown on the map beside GISCO's notice.
+* **INS and Eurostat**: free reuse with attribution, given in the Almanac and in every lens's source.
+* **Wikidata**: CC0. **ETOPO1, Natural Earth, USGS, OurAirports**: public domain. **Esri land cover, JRC and WRI power
+  plants**: CC BY 4.0. **Election results**: AEP's public reports, read from Code for Romania's copy (MPL-2.0).
+  **UNESCO**: its public list. `sources.json` gives each source's terms.
+
 ## Map
 
 | Layer | Source | Rule |
@@ -49,10 +62,11 @@ a reviewer finds an error, so it cannot come back.
 |---|---|---|
 | Jobs by industry (yields) | INS FOM103G, civil employed population by CAEN Rev.3 section and county, 2025 | Food = A; Production = B, C and F; Science = J, K and N; Culture = S. CAEN Rev.3 renamed the section letters: check `SECTIONS` before changing a mapping |
 | GDP (Gold) | Eurostat nama_10r_3gdp (NUTS 3, current prices), 2024 | In euros as Eurostat publishes them. INS reports in lei; Eurostat converts at the ECB's annual average (2024: 1 € = 4.9746 lei, `ert_bil_eur_a`). The build checks GDP in lei ÷ GDP in euros against that rate and stops if they differ by more than 0.1 %; the rate is in `nation.json` `exchange_rate` and in every GDP description |
+| GDP per person | Eurostat nama_10r_3popgdp (average population), 2024 | Counties and Romania divide GDP by the average population of the GDP's year, the one Eurostat's own `EUR_HAB` figures use (Ilfov 2024: €17,500), not by the 2021 census. Towns have none: theirs is an estimate by where people work, so `gdp_population` is null and they are not ranked by it |
 | GDP by industry | Eurostat nama_10r_3gva, NACE A*10, 2024 | Gross value added at basic prices |
 | Net wage | INS FOM106H, 2025 | Lei a month, one value per county |
 | Unemployment | INS SOM101E and SOM101F, the latest month | Registered unemployed ÷ labour resources, by UAT, summed for counties and the nation. Lower than the ILO survey rate |
-| Towns | INS FOM104D (employees by UAT), FOM104I (by county and section) | ≈ the county's mix of sections × the town's share of the county's employees; GDP likewise. Both are flagged estimated |
+| Towns | INS FOM104D (employees by UAT), FOM104I (by county and section) | ≈ the county's mix of sections × the town's share of the county's employees; GDP likewise. Both are flagged estimated. Their location quotients compare employees with Romania's employees (`nation.json` `area_jobs`, 2024), never with the employed population (FOM103G, 2025, which counts farmers too) |
 
 ## Resources (`pipeline/romania_resources.py`)
 
